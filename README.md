@@ -119,8 +119,8 @@ that is set), named for the repo's directory. Config repos can pin different ZMK
 `config/west.yml`. One shared workspace would re-run `west update` at every switch between them. A
 workspace is a rebuildable checkout, so it lives in cache rather than data.
 
-A hash of `config/west.yml` sits beside the workspace. A changed manifest runs `west update` without
-being asked, since nothing else announces the change.
+A hash of `config/west.yml` sits inside the workspace, as `.last_manifest_hash`. A changed manifest
+runs `west update` without being asked, since nothing else announces the change.
 
 The workspace is keyed on the directory's name alone. Two config repos with the same directory name
 share one workspace and thrash `west update` between them. `ZMK_WORKSPACE` gives one of them its own
