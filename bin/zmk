@@ -14,7 +14,9 @@ fi
 ZMK_APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
 
 # The help grammar and status lines come from a shell formatting library where
-# one is installed. Without it these print the same words, unstyled.
+# one is installed. Without it these print the same words, unstyled. Both print
+# on stdout, so every error and warning, and the hint that follows an error, is
+# sent to stderr where it is called.
 if [[ -f "$HOME/.local/shell/formatting.sh" ]]; then
   source "$HOME/.local/shell/formatting.sh"
 else
@@ -114,7 +116,9 @@ get_stem() {
   local matches=("$CONFIG_DIR"/*.keymap)
 
   if [[ ! -e "${matches[0]}" ]]; then
-    print_error "No $CONFIG_DIR/*.keymap found" >&2
+    print_error "No $CONFIG_DIR/*.keymap found in $(pwd)" >&2
+    print_info "zmk runs inside a ZMK config repo." >&2
+    print_info "cd into one that holds $BUILD_YAML and $CONFIG_DIR/<name>.keymap" >&2
     exit 1
   fi
 
@@ -200,21 +204,21 @@ list_output_names() {
 
 check_requirements() {
   if [[ ! -f "$BUILD_YAML" ]]; then
-    print_error "No $BUILD_YAML found in current directory."
-    print_info "Create a build.yaml with your board/shield configuration."
+    print_error "No $BUILD_YAML found in current directory." >&2
+    print_info "Create a build.yaml with your board/shield configuration." >&2
     exit 1
   fi
 
   if [[ ! -d "$CONFIG_DIR" ]]; then
-    print_error "No $CONFIG_DIR/ directory found."
-    print_info "Your keymap and conf files should be in config/"
+    print_error "No $CONFIG_DIR/ directory found." >&2
+    print_info "Your keymap and conf files should be in config/" >&2
     exit 1
   fi
 
   if [[ ! -f "$ZMK_SHARED_DIR/zephyr/module.yml" ]]; then
-    print_error "Shared behaviors module not found at $ZMK_SHARED_DIR"
-    print_info "Expected sibling 'shared/' directory with zephyr/module.yml"
-    print_info "Override with ZMK_SHARED_DIR environment variable"
+    print_error "Shared behaviors module not found at $ZMK_SHARED_DIR" >&2
+    print_info "Expected sibling 'shared/' directory with zephyr/module.yml" >&2
+    print_info "Override with ZMK_SHARED_DIR environment variable" >&2
     exit 1
   fi
 
@@ -222,14 +226,14 @@ check_requirements() {
   # this user would otherwise surface as Docker's own socket error, after the
   # workspace lines have already printed.
   if ! tool_installed docker; then
-    print_error "Docker is not installed — zmk builds firmware in ZMK's build container"
-    print_info "Install Docker, then rerun zmk build"
+    print_error "Docker is not installed — zmk builds firmware in ZMK's build container" >&2
+    print_info "Install Docker, then rerun zmk build" >&2
     exit 1
   fi
 
   if ! docker info >/dev/null 2>&1; then
-    print_error "Docker is not running, or not runnable without sudo"
-    print_info "Start the Docker daemon, then rerun zmk build"
+    print_error "Docker is not running, or not runnable without sudo" >&2
+    print_info "Start the Docker daemon, then rerun zmk build" >&2
     exit 1
   fi
 }
@@ -395,8 +399,8 @@ cmd_align() {
   keymap=$(keymap_path "$stem")
 
   if ! tool_installed keymap-align; then
-    print_error "keymap-align is not installed — zmk align runs it to align the keymap"
-    print_info "Install it: uv tool install keymap-align"
+    print_error "keymap-align is not installed — zmk align runs it to align the keymap" >&2
+    print_info "Install it: uv tool install keymap-align" >&2
     exit 1
   fi
 
@@ -414,13 +418,13 @@ cmd_draw() {
   svg=$(drawer_svg_path "$stem")
 
   if [[ ! -f "$yaml" ]]; then
-    print_error "No $yaml — the drawer source is hand-written, not generated"
+    print_error "No $yaml — the drawer source is hand-written, not generated" >&2
     exit 1
   fi
 
   if ! tool_installed keymap; then
-    print_error "keymap (keymap-drawer) is not installed — zmk draw runs it to render the SVG"
-    print_info "Install it: uv tool install keymap-drawer"
+    print_error "keymap (keymap-drawer) is not installed — zmk draw runs it to render the SVG" >&2
+    print_info "Install it: uv tool install keymap-drawer" >&2
     exit 1
   fi
 
@@ -442,8 +446,8 @@ cmd_build() {
         shift
         ;;
       *)
-        print_error "Unknown option for build: $1"
-        print_info "build takes --pristine (-p) and --update. Run 'zmk build --help' for usage."
+        print_error "Unknown option for build: $1" >&2
+        print_info "build takes --pristine (-p) and --update. Run 'zmk build --help' for usage." >&2
         exit 1
         ;;
     esac
@@ -464,7 +468,7 @@ cmd_build() {
   total=$(get_target_count)
 
   if [[ "$total" -eq 0 ]]; then
-    print_error "No build targets found in $BUILD_YAML"
+    print_error "No build targets found in $BUILD_YAML" >&2
     exit 1
   fi
 
@@ -509,8 +513,8 @@ cmd_build() {
       size=$(du -h "${output_names[$i]}.uf2" 2>/dev/null | cut -f1)
       print_success "${output_names[$i]}.uf2 ($size)"
     else
-      print_error "${output_names[$i]} failed — log: ${log_files[$i]}"
-      tail -20 "${log_files[$i]}" 2>/dev/null
+      print_error "${output_names[$i]} failed — log: ${log_files[$i]}" >&2
+      tail -20 "${log_files[$i]}" >&2 2>/dev/null
       failed=1
     fi
   done
@@ -525,7 +529,7 @@ cmd_build() {
   echo ""
 
   if [[ "$failed" -ne 0 ]]; then
-    print_error "Some builds failed"
+    print_error "Some builds failed" >&2
     exit 1
   fi
 
@@ -552,8 +556,8 @@ cmd_clean() {
         shift
         ;;
       *)
-        print_error "Unknown option for clean: $1"
-        print_info "clean takes --all. Run 'zmk clean --help' for usage."
+        print_error "Unknown option for clean: $1" >&2
+        print_info "clean takes --all. Run 'zmk clean --help' for usage." >&2
         exit 1
         ;;
     esac
@@ -561,7 +565,7 @@ cmd_clean() {
 
   if [[ "$clean_all" == "true" ]]; then
     if [[ -d "$ZMK_WORKSPACE_BASE" ]]; then
-      print_warning "Removing all workspaces at $ZMK_WORKSPACE_BASE"
+      print_warning "Removing all workspaces at $ZMK_WORKSPACE_BASE" >&2
       reclaim_from_root "$ZMK_WORKSPACE_BASE"
       rm -rf "$ZMK_WORKSPACE_BASE"
       print_success "All workspaces cleared. Next build will reinitialize."
@@ -573,7 +577,7 @@ cmd_clean() {
 
   rm -f ./*.uf2 2>/dev/null || true
   if [[ -d "$ZMK_WORKSPACE" ]]; then
-    print_warning "Removing workspace at $ZMK_WORKSPACE"
+    print_warning "Removing workspace at $ZMK_WORKSPACE" >&2
     reclaim_from_root "$ZMK_WORKSPACE"
     rm -rf "$ZMK_WORKSPACE"
   fi
@@ -588,12 +592,12 @@ CHECK_ERRORS=0
 CHECK_WARNINGS=0
 
 check_fail() {
-  print_error "$1"
+  print_error "$1" >&2
   CHECK_ERRORS=$((CHECK_ERRORS + 1))
 }
 
 check_warn() {
-  print_warning "$1"
+  print_warning "$1" >&2
   CHECK_WARNINGS=$((CHECK_WARNINGS + 1))
 }
 
@@ -813,12 +817,12 @@ cmd_check() {
 
   echo ""
   if [[ "$CHECK_ERRORS" -gt 0 ]]; then
-    print_error "$CHECK_ERRORS error(s), $CHECK_WARNINGS warning(s)"
+    print_error "$CHECK_ERRORS error(s), $CHECK_WARNINGS warning(s)" >&2
     exit 1
   fi
 
   if [[ "$CHECK_WARNINGS" -gt 0 ]]; then
-    print_warning "$CHECK_WARNINGS warning(s)"
+    print_warning "$CHECK_WARNINGS warning(s)" >&2
     exit 0
   fi
 
@@ -856,7 +860,7 @@ mount_new_device() {
   if ! output=$(udisksctl mount -b "$device" 2>&1); then
     # Already mounted is not a failure — udisksctl says where in the same line.
     if [[ "$output" != *"already mounted"* ]]; then
-      print_error "Could not mount $device: $output"
+      print_error "Could not mount $device: $output" >&2
       return 1
     fi
   fi
@@ -886,7 +890,7 @@ flash_one() {
   local uf2="$1"
 
   if [[ ! -f "$uf2" ]]; then
-    print_error "$uf2 not found — run 'zmk build' first"
+    print_error "$uf2 not found — run 'zmk build' first" >&2
     return 1
   fi
 
@@ -897,7 +901,7 @@ flash_one() {
 
   local device
   if ! device=$(wait_for_bootloader "$before"); then
-    print_error "No bootloader volume appeared within ${FLASH_TIMEOUT}s"
+    print_error "No bootloader volume appeared within ${FLASH_TIMEOUT}s" >&2
     return 1
   fi
 
@@ -907,7 +911,7 @@ flash_one() {
   fi
 
   if [[ ! -f "$mountpoint/INFO_UF2.TXT" ]]; then
-    print_error "$mountpoint has no INFO_UF2.TXT — that is not a UF2 bootloader"
+    print_error "$mountpoint has no INFO_UF2.TXT — that is not a UF2 bootloader" >&2
     return 1
   fi
 
@@ -925,15 +929,15 @@ cmd_flash() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       -*)
-        print_error "Unknown option for flash: $1"
+        print_error "Unknown option for flash: $1" >&2
         if [[ -f "$BUILD_YAML" ]]; then
           local names
           names=$(list_output_names)
-          print_info "flash takes target names, not options: ${names//$'\n'/ }"
+          print_info "flash takes target names, not options: ${names//$'\n'/ }" >&2
         else
-          print_info "flash takes target names from $BUILD_YAML, not options."
+          print_info "flash takes target names from $BUILD_YAML, not options." >&2
         fi
-        print_info "Run 'zmk flash --help' for usage."
+        print_info "Run 'zmk flash --help' for usage." >&2
         exit 1
         ;;
       *)
@@ -944,14 +948,14 @@ cmd_flash() {
   done
 
   if [[ ! -f "$BUILD_YAML" ]]; then
-    print_error "No $BUILD_YAML found in current directory."
+    print_error "No $BUILD_YAML found in current directory." >&2
     exit 1
   fi
 
   if [[ ${#targets[@]} -eq 0 ]]; then
     if ! tool_installed fzf; then
-      print_error "No target named and fzf is not installed"
-      print_info "Name one: $(list_output_names | tr '\n' ' ')"
+      print_error "No target named and fzf is not installed" >&2
+      print_info "Name one: $(list_output_names | tr '\n' ' ')" >&2
       exit 1
     fi
 
@@ -974,7 +978,7 @@ cmd_flash() {
   known=$(list_output_names)
   for name in "${targets[@]}"; do
     if ! grep -Fxq -- "${name%.uf2}" <<<"$known"; then
-      print_error "No target ${name%.uf2} in $BUILD_YAML; targets: ${known//$'\n'/ }"
+      print_error "No target ${name%.uf2} in $BUILD_YAML; targets: ${known//$'\n'/ }" >&2
       unknown=1
     fi
   done
@@ -992,7 +996,7 @@ cmd_flash() {
 
   echo ""
   if [[ "$failed" -ne 0 ]]; then
-    print_error "Some halves were not flashed"
+    print_error "Some halves were not flashed" >&2
     exit 1
   fi
 
@@ -1001,8 +1005,8 @@ cmd_flash() {
 
 do_self_update() {
   if ! declare -F bashselfupdate_update &>/dev/null; then
-    print_error "zmk update failed: bashselfupdate is not installed"
-    print_info "Re-run the installer: bash $ZMK_APP_DIR/install.sh"
+    print_error "zmk update failed: bashselfupdate is not installed" >&2
+    print_info "Re-run the installer: bash $ZMK_APP_DIR/install.sh" >&2
     exit 1
   fi
 
@@ -1010,14 +1014,14 @@ do_self_update() {
   # development checkout, an unreachable remote and a repo with no releases, and
   # "could not reach the remote" is misleading to someone running from a clone.
   if ! bashselfupdate_current_version "$ZMK_APP_DIR" >/dev/null 2>&1; then
-    print_error "zmk update failed: $ZMK_APP_DIR is not on a release tag"
-    print_info "This is a development checkout. Use git to move it."
+    print_error "zmk update failed: $ZMK_APP_DIR is not on a release tag" >&2
+    print_info "This is a development checkout. Use git to move it." >&2
     exit 1
   fi
 
   local moved
   if ! moved=$(bashselfupdate_update "$ZMK_APP_DIR"); then
-    print_error "zmk update failed: could not reach the remote or find a release"
+    print_error "zmk update failed: could not reach the remote or find a release" >&2
     exit 1
   fi
 
@@ -1033,13 +1037,13 @@ do_self_update() {
 # anywhere. options holds one entry per flag or argument, separated by ';', each
 # written as its name, '=', then what it does.
 ZMK_COMMANDS=(
-  "build|[--pristine] [--update]|Build every target in build.yaml|zmk build --pristine|--pristine, -p=Rebuild from scratch, discarding the build cache a changed CMake flag stays in;--update=Run west update even though config/west.yml is unchanged"
-  "flash|[target...]|Flash each named half, or pick halves with fzf|zmk flash corne_left corne_right|target=A firmware name from build.yaml. With none, fzf offers every one"
+  "build|[--pristine] [--update]|Build every target in build.yaml|zmk build --pristine|--pristine, -p=Rebuild from scratch. A changed CMake flag needs this;--update=Run west update even though config/west.yml is unchanged"
+  "flash|[target...]|Flash each named half, or pick halves with fzf|zmk flash corne_left corne_right|target=A firmware name from build.yaml; with none, fzf offers all"
   "align||Column-align the keymap|zmk align|"
   "draw||Render the drawer yaml to SVG|zmk draw|"
-  "sync|[build options]|align, then draw, then build|zmk sync --pristine|--pristine, -p=Rebuild from scratch, discarding the build cache a changed CMake flag stays in;--update=Run west update even though config/west.yml is unchanged"
+  "sync|[build options]|align, then draw, then build|zmk sync --pristine|--pristine, -p=Rebuild from scratch. A changed CMake flag needs this;--update=Run west update even though config/west.yml is unchanged"
   "check||Report what is missing or has drifted|zmk check|"
-  "clean|[--all]|Remove firmware and this repo's workspace|zmk clean|--all=Remove every repo's workspace under the cache directory, not just this one"
+  "clean|[--all]|Remove firmware and this repo's workspace|zmk clean|--all=Remove every repo's workspace, not just this one's"
   "update||Update zmk itself to the latest release|zmk update|"
 )
 
@@ -1134,7 +1138,8 @@ show_help() {
     "  - fzf for the flash picker, and udisks2 on Linux"
 
   help_section "Environment"
-  help_row "ZMK_WORKSPACE" "" "Build workspace for this repo (default \${XDG_CACHE_HOME:-~/.cache}/zmk/<repo>)"
+  help_row "ZMK_WORKSPACE" "" "Build workspace for this repo (default ~/.cache/zmk/<repo>,"
+  help_row "" "" "or \$XDG_CACHE_HOME/zmk/<repo> when that is set)"
   help_row "ZMK_SHARED_DIR" "" "Shared behaviors module to bind-mount (default ../shared)"
   help_row "ZMK_FLASH_TIMEOUT" "" "Seconds flash waits for each half's bootloader (default 60)"
 
@@ -1195,9 +1200,9 @@ main() {
     --version | -v) echo "zmk $(get_version)" ;;
     --help | -h) show_help ;;
     *)
-      print_error "Unknown command: $command"
-      print_info "Commands: $(command_names)"
-      print_info "Run 'zmk --help' for usage."
+      print_error "Unknown command: $command" >&2
+      print_info "Commands: $(command_names)" >&2
+      print_info "Run 'zmk --help' for usage." >&2
       exit 1
       ;;
   esac
