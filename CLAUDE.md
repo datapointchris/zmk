@@ -25,8 +25,9 @@ is a build:
 cd <config-repo> && zmk build
 ```
 
-The Zephyr module is the sibling `shared/` directory, bind-mounted into the container. Each
-keyboard's config repo sits beside it and consumes it.
+The Zephyr module is the `shared/` directory beside the config repo's main checkout, bind-mounted
+into the container. Each keyboard's config repo sits beside it and consumes it. A worktree finds
+its main checkout through `git rev-parse --git-common-dir`, so it mounts the same module.
 
 ## Two flag traps, both learned the hard way
 
@@ -40,7 +41,8 @@ build directory; it does not re-download the west workspace.
 
 ## The workspace cache is keyed on a basename
 
-`ZMK_WORKSPACE` defaults to `~/.cache/zmk/$(basename $PWD)`, so two keyboard repos with the same
+`ZMK_WORKSPACE` defaults to `~/.cache/zmk/<basename of the main checkout>`, so a worktree builds in
+its main checkout's workspace rather than fetching its own. Two keyboard repos with the same
 directory name would share a workspace and thrash `west update` between them. That has not
 happened, and is the thing to remember before renaming a config repo.
 

@@ -77,12 +77,24 @@ if [[ -f "$BASHSELFUPDATE_LOAD" ]]; then
   source "$BASHSELFUPDATE_LOAD"
 fi
 
+# A worktree resolves to its repo's main checkout, so it builds in that
+# checkout's workspace and mounts the shared/ module beside it.
+main_checkout() {
+  local common_dir
+  if common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+    dirname "$common_dir"
+  else
+    pwd
+  fi
+}
+REPO_CHECKOUT=$(main_checkout)
+
 # A west workspace is a rebuildable checkout, so it is cache rather than data.
 # It stays out of ~/.local/share/zmk, where this tool's own clone installs and
 # the installer removes a non-repo directory it finds.
 ZMK_WORKSPACE_BASE="${XDG_CACHE_HOME:-$HOME/.cache}/zmk"
 ZMK_LEGACY_WORKSPACE_BASE="${XDG_DATA_HOME:-$HOME/.local/share}/zmk"
-ZMK_WORKSPACE="${ZMK_WORKSPACE:-${ZMK_WORKSPACE_BASE}/$(basename "$(pwd)")}"
+ZMK_WORKSPACE="${ZMK_WORKSPACE:-${ZMK_WORKSPACE_BASE}/$(basename "$REPO_CHECKOUT")}"
 DOCKER_IMAGE="zmkfirmware/zmk-build-arm:stable"
 BUILD_YAML="build.yaml"
 CONFIG_DIR="config"
@@ -96,7 +108,7 @@ CONTAINER_OUTPUT="/workspaces/output"
 # Not managed by west — bind-mounted straight into the container, so edits take
 # effect without a push/pull cycle. CI has no bind-mount and resolves the module
 # through config/west.yml, which is why a shared change is pushed first.
-ZMK_SHARED_DIR="${ZMK_SHARED_DIR:-$(dirname "$(pwd)")/shared}"
+ZMK_SHARED_DIR="${ZMK_SHARED_DIR:-$(dirname "$REPO_CHECKOUT")/shared}"
 CONTAINER_SHARED="$CONTAINER_WORKSPACE/zmk-shared"
 
 get_version() {
@@ -1134,13 +1146,15 @@ show_help() {
   help_text \
     "  - Docker, yq, python3, keymap-align, keymap (keymap-drawer)" \
     "  - build.yaml and config/ in the current directory" \
-    "  - Sibling shared/ directory (or ZMK_SHARED_DIR env var)" \
+    "  - shared/ beside the repo's main checkout (or ZMK_SHARED_DIR env var)" \
     "  - fzf for the flash picker, and udisks2 on Linux"
 
   help_section "Environment"
   help_row "ZMK_WORKSPACE" "" "Build workspace for this repo (default ~/.cache/zmk/<repo>,"
-  help_row "" "" "or \$XDG_CACHE_HOME/zmk/<repo> when that is set)"
-  help_row "ZMK_SHARED_DIR" "" "Shared behaviors module to bind-mount (default ../shared)"
+  help_row "" "" "or \$XDG_CACHE_HOME/zmk/<repo> when that is set; a worktree"
+  help_row "" "" "uses its main checkout's)"
+  help_row "ZMK_SHARED_DIR" "" "Shared behaviors module to bind-mount (default shared/"
+  help_row "" "" "beside the main checkout)"
   help_row "ZMK_FLASH_TIMEOUT" "" "Seconds flash waits for each half's bootloader (default 60)"
 
   help_section "Examples"
