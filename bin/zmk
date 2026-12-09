@@ -824,6 +824,13 @@ cmd_check() {
       print_success "$tool"
     else
       check_fail "$tool not installed"
+      case "$tool" in
+        keymap-align) print_info "Install it: uv tool install keymap-align" >&2 ;;
+        keymap) print_info "Install it: uv tool install keymap-drawer" >&2 ;;
+        docker) print_info "Install Docker, runnable without sudo, then rerun zmk check" >&2 ;;
+        yq) print_info "Install mikefarah's yq, then rerun zmk check" >&2 ;;
+        python3) print_info "Install python3, then rerun zmk check" >&2 ;;
+      esac
     fi
   done
 
@@ -960,7 +967,9 @@ cmd_flash() {
   done
 
   if [[ ! -f "$BUILD_YAML" ]]; then
-    print_error "No $BUILD_YAML found in current directory." >&2
+    print_error "No $BUILD_YAML found in $(pwd)" >&2
+    print_info "zmk runs inside a ZMK config repo." >&2
+    print_info "cd into one that holds $BUILD_YAML and $CONFIG_DIR/<name>.keymap" >&2
     exit 1
   fi
 
