@@ -44,6 +44,7 @@ zmk also needs these on `PATH`:
 - `python3` resolves the installed symlink and compares the drawing to the keymap.
 - `fzf` is the flash picker.
 - `udisksctl`, from udisks2, mounts the bootloader on Linux.
+- `lsblk` and `findmnt`, from util-linux, find the bootloader and its mount point on Linux.
 
 Help and status lines take their style from a shell formatting library at
 `~/.local/shell/formatting.sh` where one is installed. Without it zmk prints the same lines

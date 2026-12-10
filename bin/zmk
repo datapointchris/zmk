@@ -875,16 +875,19 @@ mount_new_device() {
     return 0
   fi
 
-  local output
-  if ! output=$(udisksctl mount -b "$device" 2>&1); then
-    # Already mounted is not a failure — udisksctl says where in the same line.
-    if [[ "$output" != *"already mounted"* ]]; then
-      print_error "Could not mount $device: $output" >&2
-      return 1
-    fi
+  # udisksctl's message is prose for a person, and a desktop's automount may
+  # have mounted the volume first. So the mount table says where it is, and
+  # udisksctl's own words are shown only when the device has no mount point.
+  local output mountpoint
+  output=$(udisksctl mount -b "$device" 2>&1) || true
+  mountpoint=$(findmnt -nfo TARGET --source "$device" 2>/dev/null) || true
+
+  if [[ -z "$mountpoint" ]]; then
+    print_error "Could not mount $device: $output" >&2
+    return 1
   fi
 
-  echo "$output" | sed 's/.* at //; s/\.$//'
+  echo "$mountpoint"
 }
 
 wait_for_bootloader() {

@@ -61,8 +61,8 @@ it as the caller with `HOME=/tmp`. `reclaim_from_root` is the one `docker run` o
 as the image's root on purpose, because only root can hand root-owned files back to the caller.
 
 The other tools zmk drives each run from one place: `keymap-align` in `cmd_align`, `keymap` in
-`cmd_draw`, `udisksctl` in `mount_new_device`, and `python3` in the symlink resolution at the top of
-`bin/zmk` and in `check_layer_drift`.
+`cmd_draw`, `udisksctl` and `findmnt` in `mount_new_device`, and `python3` in the symlink
+resolution at the top of `bin/zmk` and in `check_layer_drift`.
 
 ## `draw` renders, it does not parse
 
