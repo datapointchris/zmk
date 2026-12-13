@@ -70,8 +70,8 @@ tool_installed() {
   command -v "$1" &>/dev/null
 }
 
-# Sourced if present rather than required, so an installation predating this
-# dependency still runs every command it ran before.
+# Sourced if present rather than required, so every command but `update` runs
+# on an installation without bashselfupdate.
 BASHSELFUPDATE_LOAD="${XDG_LIB_HOME:-$HOME/.local/lib}/bashselfupdate/load.bash"
 if [[ -f "$BASHSELFUPDATE_LOAD" ]]; then
   source "$BASHSELFUPDATE_LOAD"
@@ -285,7 +285,7 @@ migrate_legacy_workspace() {
   [[ -f "$legacy/.west/config" ]] || return 0
   [[ ! -f "$ZMK_WORKSPACE/.west/config" ]] || return 0
 
-  print_info "Moving workspace out of $ZMK_LEGACY_WORKSPACE_BASE, now the install path"
+  print_info "Moving workspace out of $ZMK_LEGACY_WORKSPACE_BASE, where zmk's own clone installs"
   mkdir -p "$(dirname "$ZMK_WORKSPACE")"
   mv "$legacy" "$ZMK_WORKSPACE"
   print_success "Workspace now at $ZMK_WORKSPACE"

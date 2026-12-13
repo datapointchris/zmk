@@ -27,10 +27,10 @@ fi
 
 mkdir -p "$BIN_DIR"
 
-# This path held multi-gigabyte west workspaces before the tool was renamed from
-# zmk-build, and the clone below removes whatever non-repo it finds here. Each
-# workspace is a rebuildable checkout, so it belongs in cache anyway; both paths
-# are under $HOME, which makes the move a rename rather than a re-download.
+# The clone below removes a non-repo directory at the install path, and a
+# multi-gigabyte west workspace can sit inside one. Each workspace is a
+# rebuildable checkout, so it belongs in cache. Both paths are under $HOME, which
+# makes the move a rename rather than a re-download.
 #
 # A repo whose workspace already sits in the cache keeps that one, as the tool
 # itself does: mv cannot replace a non-empty directory, and under set -e its
@@ -115,9 +115,8 @@ if declare -F bashselfupdate_checkout_latest &>/dev/null; then
   fi
   success "zmk at $tag"
 else
-  # Reachable only when bashselfupdate could not be installed above, which is
-  # also a machine where `zmk update` was never able to leave a detached HEAD —
-  # so pull still works here.
+  # Reachable only when bashselfupdate could not be installed above. Without it,
+  # `zmk update` cannot have left a detached HEAD, so pull works here.
   if ! git -C "$INSTALL_DIR" pull --quiet; then
     error "Failed to update zmk"
     exit 1
@@ -128,16 +127,16 @@ fi
 ln -sf "$INSTALL_DIR/bin/zmk" "$BIN_DIR/zmk"
 success "zmk installed: $BIN_DIR/zmk"
 
-# The tool was called zmk-build until v2. Left in place, its symlink still
-# resolves and its clone still answers `zmk-build update`, so a machine would
-# carry two tools that disagree about what the verbs are.
+# zmk-build is this tool's former name. Its symlink still resolves and its clone
+# still answers `zmk-build update`, so a machine keeping them would carry two
+# tools that disagree about what the verbs are.
 if [[ -L "$BIN_DIR/zmk-build" ]]; then
   rm -f "$BIN_DIR/zmk-build"
-  success "Removed the zmk-build symlink it replaced"
+  success "Removed the zmk-build symlink"
 fi
 if [[ -d "$HOME/.local/share/zmk-build/.git" ]]; then
   rm -rf "$HOME/.local/share/zmk-build"
-  success "Removed the zmk-build clone it replaced"
+  success "Removed the zmk-build clone"
 fi
 
 # tool|what zmk uses it for. python3 is needed before any command runs, because
