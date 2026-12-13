@@ -1,11 +1,5 @@
 # zmk - Claude Code Instructions
 
-Every shell edit keeps these conventions:
-
-- bash 3.2 is the floor, because macOS ships it: no `declare -A`, `mapfile`, `readarray` or
-  `${var,,}`.
-- `set -euo pipefail` heads every executable script.
-
 `.pre-commit-config.yaml` runs shellcheck, shfmt and the bats suite in `tests/` on every commit,
 and its comments say why shfmt takes no formatting flags.
 
