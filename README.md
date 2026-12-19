@@ -200,7 +200,8 @@ no sudo. macOS mounts it under `/Volumes` on its own.
 - The config repo: each `.uf2` from `build`, `<stem>_keymap.svg` from `draw`, and the keymap itself,
   rewritten in place by `align`.
 - `~/.cache/zmk/<repo>/`: the west workspace, with each target's build directory inside it.
-- `/tmp/zmk-build-*.log`: a target's build log, kept only when that target fails.
+- `/tmp/zmk-build-*.log`: one build log per target. When any target fails, every target's log is
+  kept. When all succeed, all are removed.
 - The bootloader volume, during `flash`.
 - `~/.local/share/zmk/`, `~/.local/bin/zmk` and `~/.local/lib/bashselfupdate/`: the install.
   `zmk update` moves the first to the newest release.
