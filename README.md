@@ -29,7 +29,9 @@ the clone to the newest release, as `zmk update` does. `zmk update` refuses in a
 release tag.
 
 The installer replaces a directory at the install path that is not a git clone. Any west workspace
-inside it moves to `~/.cache/zmk/` first, since a workspace is several gigabytes. It also removes a
+inside it moves to `~/.cache/zmk/` first, since a workspace is several gigabytes. Where the cache
+already holds a workspace of the same name, the cached one is kept. The copy at the install path is
+then removed with the directory. The installer also removes a
 `zmk-build` symlink and clone, this tool's former name, so a machine never carries two tools that
 disagree about the verbs.
 

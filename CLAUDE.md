@@ -42,7 +42,9 @@ happened, and is the thing to remember before renaming a config repo.
 
 `~/.local/share/zmk/` is where the tool's own clone installs, so no workspace may live there. Both
 the tool and the installer move a workspace they find there to the cache path. Letting the clone
-replace it would remove several gigabytes of west checkout.
+replace it would remove several gigabytes of west checkout. Where the cache already holds a
+workspace of that name, both keep the cached one. The installer then removes the other copy with
+the directory it replaces.
 
 ## `yq` and the build container each have one door
 
