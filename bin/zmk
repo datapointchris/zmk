@@ -123,15 +123,22 @@ get_version() {
 # that there is exactly one, since two would make every derived path ambiguous.
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Called as $(get_stem), so its errors go to stderr or the substitution eats them.
+# Every verb that finds part of a config repo missing refuses with these lines,
+# so each one names the same next step. They go to stderr, because get_stem
+# runs inside a command substitution that would otherwise swallow them.
+refuse_outside_config_repo() {
+  local missing="$1"
+  print_error "No $missing found in $(pwd)" >&2
+  print_info "zmk runs inside a ZMK config repo." >&2
+  print_info "cd into one that holds $BUILD_YAML and $CONFIG_DIR/<name>.keymap" >&2
+  exit 1
+}
+
 get_stem() {
   local matches=("$CONFIG_DIR"/*.keymap)
 
   if [[ ! -e "${matches[0]}" ]]; then
-    print_error "No $CONFIG_DIR/*.keymap found in $(pwd)" >&2
-    print_info "zmk runs inside a ZMK config repo." >&2
-    print_info "cd into one that holds $BUILD_YAML and $CONFIG_DIR/<name>.keymap" >&2
-    exit 1
+    refuse_outside_config_repo "$CONFIG_DIR/*.keymap"
   fi
 
   if [[ ${#matches[@]} -gt 1 ]]; then
@@ -216,15 +223,11 @@ list_output_names() {
 
 check_requirements() {
   if [[ ! -f "$BUILD_YAML" ]]; then
-    print_error "No $BUILD_YAML found in current directory." >&2
-    print_info "Create a build.yaml with your board/shield configuration." >&2
-    exit 1
+    refuse_outside_config_repo "$BUILD_YAML"
   fi
 
   if [[ ! -d "$CONFIG_DIR" ]]; then
-    print_error "No $CONFIG_DIR/ directory found." >&2
-    print_info "Your keymap and conf files should be in config/" >&2
-    exit 1
+    refuse_outside_config_repo "$CONFIG_DIR/"
   fi
 
   if [[ ! -f "$ZMK_SHARED_DIR/zephyr/module.yml" ]]; then
@@ -970,10 +973,7 @@ cmd_flash() {
   done
 
   if [[ ! -f "$BUILD_YAML" ]]; then
-    print_error "No $BUILD_YAML found in $(pwd)" >&2
-    print_info "zmk runs inside a ZMK config repo." >&2
-    print_info "cd into one that holds $BUILD_YAML and $CONFIG_DIR/<name>.keymap" >&2
-    exit 1
+    refuse_outside_config_repo "$BUILD_YAML"
   fi
 
   if [[ ${#targets[@]} -eq 0 ]]; then
