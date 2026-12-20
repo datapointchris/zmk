@@ -717,8 +717,17 @@ check_layer_drift() {
     return
   fi
 
+  # The keymap and the shared module each define behaviors, so both are read
+  # for the ones that hold a layer open.
+  local behavior_sources=("$keymap") dtsi
+  for dtsi in "$ZMK_SHARED_DIR"/dts/*.dtsi; do
+    if [[ -f "$dtsi" ]]; then
+      behavior_sources+=("$dtsi")
+    fi
+  done
+
   findings=$(
-    python3 - "$keymap" "$layers_json" <<'PY'
+    python3 - "$keymap" "$layers_json" "${behavior_sources[@]}" <<'PY'
 import json, re, sys
 
 blocks = re.findall(
@@ -772,14 +781,24 @@ for (_, body), (name, rows) in zip(blocks, layers.items()):
 # that moves to a different thumb draws itself onto the old one and nothing says
 # so. The keymap is the authority — every behavior that opens a layer names it.
 #
-# Momentary activators only: &mo, ZMK's stock &lt, the shared module's
-# ltl/ltr layer-taps with their t and b variants, and glove80's &magic. Those are
-# held, so keymap-drawer's convention applies and the cell carries the layer name
-# as its hold legend. &tog is deliberately excluded — a toggle is pressed and
-# released, so it has no hold legend and its label is free prose. "OS TOG" reads
-# better than OS_MAC_LAYER, and requiring the layer name there invents a
-# convention that does not exist.
-MOMENTARY = re.compile(r"(?:mo|magic|lt(?:[lr]t?b?)?)\s+([A-Z_][A-Z_0-9]*)")
+# Momentary activators only: ZMK's own &mo and &lt, and every hold-tap whose
+# hold binding is &mo. The keymap and the shared module define those hold-taps,
+# so their names are read from the definitions rather than listed here. Those
+# behaviors are held, so keymap-drawer's convention applies and the cell carries
+# the layer name as its hold legend. &tog is deliberately excluded — a toggle is
+# pressed and released, so it has no hold legend and its label is free prose.
+# "OS TOG" reads better than OS_MAC_LAYER, and requiring the layer name there
+# invents a convention that does not exist.
+LAYER_HOLD_TAP = re.compile(
+    r'(\w+)\s*:\s*[\w-]+\s*\{[^{}]*?compatible\s*=\s*"zmk,behavior-hold-tap";[^{}]*?bindings\s*=\s*<&mo>',
+    re.S,
+)
+momentary_names = {"mo", "lt"}
+for source in sys.argv[3:]:
+    momentary_names.update(LAYER_HOLD_TAP.findall(open(source).read()))
+MOMENTARY = re.compile(
+    r"(?:" + "|".join(sorted(map(re.escape, momentary_names))) + r")\s+([A-Z_][A-Z_0-9]*)"
+)
 
 reached_from = {}
 for (_, body), (name, rows) in zip(blocks, layers.items()):
