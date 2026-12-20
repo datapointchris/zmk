@@ -52,6 +52,12 @@ Every `yq` read goes through a getter. The `get_*` functions under `build.yaml` 
 targets, and the `get_drawn_*` functions read the drawer yaml. A new read gets a getter beside
 them.
 
+yq answers a missing key by succeeding, so a getter's exit status says nothing about whether the
+field was there. `get_board` is the getter whose empty answer is a defect. `targets_without_board`
+is the check on it, which `build` refuses on and `check` reports. The comment above that function
+lists why every other getter's empty answer is legitimate. A new getter for a required field joins
+that check.
+
 Every container that builds or updates the workspace starts through `run_in_container`, which runs
 it as the caller with `HOME=/tmp`. `reclaim_from_root` is the one `docker run` outside it. It runs
 as the image's root on purpose, because only root can hand root-owned files back to the caller.

@@ -170,7 +170,7 @@ get_target_count() {
 }
 
 get_board() {
-  yq -r ".include[$1].board" "$BUILD_YAML"
+  yq -r ".include[$1].board // \"\"" "$BUILD_YAML"
 }
 
 get_shield() {
@@ -224,6 +224,22 @@ list_output_names() {
     shield=$(get_shield "$i")
     artifact_name=$(get_artifact_name "$i")
     get_output_name "$board" "$shield" "$artifact_name"
+  done
+}
+
+# Of the getters above, get_board is the one whose empty answer is a defect.
+# yq answers a missing key by succeeding, and west would take the empty board
+# as a name. build refuses these targets and check reports them, both through
+# this. get_shield, get_snippet, get_cmake_args and get_artifact_name answer ""
+# for a field that is left out on purpose. build and check refuse
+# get_target_count's 0 themselves.
+targets_without_board() {
+  local total i
+  total=$(get_target_count)
+  for ((i = 0; i < total; i++)); do
+    if [[ -z "$(get_board "$i")" ]]; then
+      echo "$i"
+    fi
   done
 }
 
@@ -475,6 +491,16 @@ cmd_build() {
   done
 
   check_requirements
+
+  # Refused before any container starts. Otherwise the empty board reaches
+  # west inside the container, and the build fails there with west's error.
+  local without_board
+  without_board=$(targets_without_board)
+  if [[ -n "$without_board" ]]; then
+    print_error "No board for target ${without_board//$'\n'/, } in $BUILD_YAML — west needs one to build it" >&2
+    print_info "Add a board: field to that entry under include, then rerun zmk build" >&2
+    exit 1
+  fi
 
   print_header "ZMK Build" "blue"
   print_info "Workspace: $ZMK_WORKSPACE"
@@ -807,6 +833,9 @@ cmd_check() {
       check_fail "no targets in $BUILD_YAML"
     else
       print_success "$total target(s)"
+      for i in $(targets_without_board); do
+        check_fail "target $i has no board — west needs one to build it"
+      done
       for ((i = 0; i < total; i++)); do
         artifact=$(get_artifact_name "$i")
         if [[ -z "$artifact" ]]; then
