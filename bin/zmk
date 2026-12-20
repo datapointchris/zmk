@@ -1062,7 +1062,7 @@ do_self_update() {
 # written as its name, '=', then what it does.
 ZMK_COMMANDS=(
   "build|[--pristine] [--update]|Build every target in build.yaml|zmk build --pristine|--pristine, -p=Rebuild from scratch. A changed CMake flag needs this;--update=Run west update even though config/west.yml is unchanged"
-  "flash|[target...]|Flash each named half, or pick halves with fzf|zmk flash corne_left corne_right|target=A firmware name from build.yaml; with none, fzf offers all"
+  "flash|[target...]|Flash each named half, or pick halves with fzf|zmk flash corne_left corne_right|target=A firmware name from build.yaml. With none, fzf offers all"
   "align||Column-align the keymap|zmk align|"
   "draw||Render the drawer yaml to SVG|zmk draw|"
   "sync|[build options]|align, then draw, then build|zmk sync --pristine|--pristine, -p=Rebuild from scratch. A changed CMake flag needs this;--update=Run west update even though config/west.yml is unchanged"
