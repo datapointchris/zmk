@@ -38,6 +38,19 @@ commands() {
   done < <(commands)
 }
 
+@test "a usage error exits 2 with nothing on stdout" {
+  # A caller retries a usage error with other arguments and a failure as it
+  # stands, so the two exit apart.
+  bats_require_minimum_version 1.5.0
+  local args
+  for args in "bogus" "bogus --help" "bogus -h"; do
+    # shellcheck disable=SC2086 # each case is split into its words on purpose
+    run --separate-stderr "$ZMK" $args
+    [[ "$status" -eq 2 ]] || fail "zmk $args exited $status"
+    [[ -z "$output" ]] || fail "zmk $args printed on stdout: $output"
+  done
+}
+
 @test "the flag is caught after another flag, not only in first position" {
   # `zmk build --pristine --help` is the shape someone types when they are
   # already mid-command, and it must not start a build.

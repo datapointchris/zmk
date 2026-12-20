@@ -1201,6 +1201,15 @@ command_row() {
   return 1
 }
 
+# A name the table lacks is a usage error, whether it is run or asked about
+# with --help, so both refuse it here.
+refuse_unknown_command() {
+  print_error "Unknown command: $1" >&2
+  print_info "Commands: $(command_names)" >&2
+  print_info "Run 'zmk --help' for usage." >&2
+  exit 2
+}
+
 # The flag names in a command's options, joined for an error to list.
 command_flag_names() {
   local row options entry names=""
@@ -1219,8 +1228,7 @@ verb_help() {
   local verb="$1" row name args description example options entry
   local -a entries
   if ! row=$(command_row "$verb"); then
-    show_help
-    return 0
+    refuse_unknown_command "$verb"
   fi
 
   IFS='|' read -r name args description example options <<<"$row"
@@ -1326,7 +1334,10 @@ main() {
     local arg
     for arg in "$@"; do
       if [[ "$arg" == "--help" || "$arg" == "-h" ]]; then
-        verb_help "$1"
+        case "$1" in
+          --version | -v) show_help ;;
+          *) verb_help "$1" ;;
+        esac
         exit 0
       fi
     done
@@ -1352,10 +1363,7 @@ main() {
     --help | -h) show_help ;;
     *)
       if ! command_row "$command" >/dev/null; then
-        print_error "Unknown command: $command" >&2
-        print_info "Commands: $(command_names)" >&2
-        print_info "Run 'zmk --help' for usage." >&2
-        exit 1
+        refuse_unknown_command "$command"
       fi
       "cmd_$command" "$@"
       ;;
