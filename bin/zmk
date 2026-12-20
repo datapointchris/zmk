@@ -738,11 +738,16 @@ check_layer_drift() {
     python3 - "$keymap" "$layers_json" "${behavior_sources[@]}" <<'PY'
 import json, re, sys
 
-blocks = re.findall(
-    r'display-name = "([^"]+)";\s*bindings = <(.*?)>;',
-    open(sys.argv[1]).read(),
-    re.S,
-)
+# The keymap is read once, into each layer's name and binding tokens. Every
+# comparison below and the names printed beside a count mismatch come from this.
+keymap_layers = [
+    (name, [token.strip() for token in body.split("&") if token.strip()])
+    for name, body in re.findall(
+        r'display-name = "([^"]+)";\s*bindings = <(.*?)>;',
+        open(sys.argv[1]).read(),
+        re.S,
+    )
+]
 layers = json.load(open(sys.argv[2]))
 
 # Fields are joined on the ASCII unit separator, which bash's read does not
@@ -750,8 +755,8 @@ layers = json.load(open(sys.argv[2]))
 def row(*fields):
     print("\x1f".join(str(field) for field in fields))
 
-if len(blocks) != len(layers):
-    row("count", len(blocks), len(layers))
+if len(keymap_layers) != len(layers):
+    row("count", len(keymap_layers), len(layers), " ".join(name for name, _ in keymap_layers))
     raise SystemExit
 
 def km_class(token):
@@ -770,8 +775,7 @@ def drawn_class(cell):
 
 flat = lambda rows: [cell for row in rows for cell in row]
 
-for (_, body), (name, rows) in zip(blocks, layers.items()):
-    km = [t.strip() for t in body.split("&") if t.strip()]
+for (_, km), (name, rows) in zip(keymap_layers, layers.items()):
     drawn = flat(rows)
     if len(km) != len(drawn):
         row("size", name, len(km), len(drawn))
@@ -809,8 +813,7 @@ MOMENTARY = re.compile(
 )
 
 reached_from = {}
-for (_, body), (name, rows) in zip(blocks, layers.items()):
-    km = [t.strip() for t in body.split("&") if t.strip()]
+for (_, km), (name, rows) in zip(keymap_layers, layers.items()):
     drawn = flat(rows)
     if len(km) != len(drawn):
         continue
@@ -849,7 +852,7 @@ PY
     case "$kind" in
       count)
         check_fail "layer drift — keymap has $layer, drawing has $position"
-        print_info "  keymap: $(grep -o 'display-name = "[^"]*"' "$keymap" | sed 's/.*"\(.*\)"/\1/' | tr '\n' ' ')"
+        print_info "  keymap: $behavior"
         print_info "  drawn:  $(get_drawn_layer_names "$yaml" 2>/dev/null || echo '?')"
         ;;
       size) check_fail "$layer: keymap has $position keys, drawing has $behavior" ;;
