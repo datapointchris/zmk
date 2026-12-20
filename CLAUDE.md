@@ -48,15 +48,16 @@ the directory it replaces.
 
 ## `yq`, `git` and the build container each have one door
 
-Every `yq` read goes through a getter. The `get_*` functions under `build.yaml` read the build
-targets, and the `get_drawn_*` functions read the drawer yaml. A new read gets a getter beside
-them.
+Every `yq` read goes through a getter. `get_targets` reads every build target's fields in one call,
+and `get_drawn_layers_json` reads the drawer yaml. A new read gets a getter beside them. A verb
+that reads targets runs `load_targets` once, which fills one `TARGET_*` array per field, so no
+verb starts yq for each field of each target. A new build.yaml field joins `get_targets` and gets
+an array of its own.
 
 yq answers a missing key by succeeding, so a getter's exit status says nothing about whether the
-field was there. `get_board` is the getter whose empty answer is a defect. `targets_without_board`
+field was there. An empty board is the one empty field that is a defect. `targets_without_board`
 is the check on it, which `build` refuses on and `check` reports. The comment above that function
-lists why every other getter's empty answer is legitimate. A new getter for a required field joins
-that check.
+lists why every other field's empty value is legitimate. A new required field joins that check.
 
 Every container that builds or updates the workspace starts through `run_in_container`, which runs
 it as the caller with `HOME=/tmp`. `reclaim_from_root` is the one `docker run` outside it. It runs

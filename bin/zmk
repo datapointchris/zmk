@@ -223,42 +223,46 @@ firmware_path() { echo "${1}${FIRMWARE_SUFFIX}"; }
 # build.yaml
 # ─────────────────────────────────────────────────────────────────────────────
 
-get_target_count() {
-  yq '.include | length' "$BUILD_YAML"
+# Every target's board, shield, snippet, cmake-args and artifact-name, one row
+# per target in one yq call. Fields are joined on the ASCII unit separator,
+# which bash's read does not collapse the way it collapses runs of a tab, so an
+# empty field keeps its place. yq reads "\x1f" in an expression as those four
+# characters, so the separator comes in through the environment.
+get_targets() {
+  FIELD_SEPARATOR=$'\x1f' yq -r '.include[] | [.board // "", .shield // "", .snippet // "", .["cmake-args"] // "", .["artifact-name"] // ""] | join(strenv(FIELD_SEPARATOR))' "$BUILD_YAML"
 }
 
-get_board() {
-  yq -r ".include[$1].board // \"\"" "$BUILD_YAML"
+# Reads get_targets once into one array per field, indexed by target, so no
+# verb pays a yq start for each field of each target. A verb that reads a
+# target runs this first. It fails when build.yaml does not parse.
+TARGET_BOARDS=()
+TARGET_SHIELDS=()
+TARGET_SNIPPETS=()
+TARGET_CMAKE_ARGS=()
+TARGET_ARTIFACT_NAMES=()
+load_targets() {
+  local rows board shield snippet cmake_args artifact_name
+  rows=$(get_targets) || return 1
+  TARGET_BOARDS=()
+  TARGET_SHIELDS=()
+  TARGET_SNIPPETS=()
+  TARGET_CMAKE_ARGS=()
+  TARGET_ARTIFACT_NAMES=()
+  [[ -n "$rows" ]] || return 0
+  while IFS=$'\x1f' read -r board shield snippet cmake_args artifact_name; do
+    TARGET_BOARDS+=("$board")
+    TARGET_SHIELDS+=("$shield")
+    TARGET_SNIPPETS+=("$snippet")
+    TARGET_CMAKE_ARGS+=("$cmake_args")
+    TARGET_ARTIFACT_NAMES+=("$artifact_name")
+  done <<<"$rows"
 }
 
-get_shield() {
-  yq -r ".include[$1].shield // \"\"" "$BUILD_YAML"
-}
-
-get_snippet() {
-  yq -r ".include[$1].snippet // \"\"" "$BUILD_YAML"
-}
-
-get_cmake_args() {
-  yq -r ".include[$1][\"cmake-args\"] // \"\"" "$BUILD_YAML"
-}
-
-get_artifact_name() {
-  yq -r ".include[$1][\"artifact-name\"] // \"\"" "$BUILD_YAML"
-}
-
-# The drawer yaml is read through these, each taking its path, as build.yaml is
-# read through the getters above.
+# The drawer yaml is read through this, taking its path, as build.yaml is read
+# through the getter above. check_layer_drift reads the count and names of the
+# drawn layers from the parse of this one read.
 get_drawn_layers_json() {
   yq -o=json '.layers' "$1"
-}
-
-get_drawn_layer_count() {
-  yq '.layers | length' "$1"
-}
-
-get_drawn_layer_names() {
-  yq -r '.layers | keys | join(" ")' "$1"
 }
 
 # artifact-name > first word of shield > board
@@ -275,27 +279,22 @@ get_output_name() {
 }
 
 list_output_names() {
-  local total i board shield artifact_name
-  total=$(get_target_count)
-  for ((i = 0; i < total; i++)); do
-    board=$(get_board "$i")
-    shield=$(get_shield "$i")
-    artifact_name=$(get_artifact_name "$i")
-    get_output_name "$board" "$shield" "$artifact_name"
+  local i
+  for ((i = 0; i < ${#TARGET_BOARDS[@]}; i++)); do
+    get_output_name "${TARGET_BOARDS[i]}" "${TARGET_SHIELDS[i]}" "${TARGET_ARTIFACT_NAMES[i]}"
   done
 }
 
-# Of the getters above, get_board is the one whose empty answer is a defect.
-# yq answers a missing key by succeeding, and west would take the empty board
-# as a name. build refuses these targets and check reports them, both through
-# this. get_shield, get_snippet, get_cmake_args and get_artifact_name answer ""
-# for a field that is left out on purpose. build and check refuse
-# get_target_count's 0 themselves.
+# Of the fields load_targets reads, board is the one whose empty value is a
+# defect. yq answers a missing key by succeeding, and west would take the empty
+# board as a name. build refuses these targets and check reports them, both
+# through this. shield, snippet, cmake-args and artifact-name are empty for a
+# field that is left out on purpose. build and check refuse a build.yaml with no
+# targets themselves.
 targets_without_board() {
-  local total i
-  total=$(get_target_count)
-  for ((i = 0; i < total; i++)); do
-    if [[ -z "$(get_board "$i")" ]]; then
+  local i
+  for ((i = 0; i < ${#TARGET_BOARDS[@]}; i++)); do
+    if [[ -z "${TARGET_BOARDS[i]}" ]]; then
       echo "$i"
     fi
   done
@@ -537,6 +536,7 @@ cmd_build() {
   done
 
   check_requirements
+  load_targets
 
   # Refused before any container starts. Otherwise the empty board reaches
   # west inside the container, and the build fails there with west's error.
@@ -557,8 +557,7 @@ cmd_build() {
 
   ensure_workspace "$force_update"
 
-  local total
-  total=$(get_target_count)
+  local total=${#TARGET_BOARDS[@]}
 
   if [[ "$total" -eq 0 ]]; then
     print_error "No build targets found in $BUILD_YAML" >&2
@@ -580,11 +579,11 @@ cmd_build() {
   local i
   for ((i = 0; i < total; i++)); do
     local board shield snippet cmake_args artifact_name output_name log_file
-    board=$(get_board "$i")
-    shield=$(get_shield "$i")
-    snippet=$(get_snippet "$i")
-    cmake_args=$(get_cmake_args "$i")
-    artifact_name=$(get_artifact_name "$i")
+    board=${TARGET_BOARDS[i]}
+    shield=${TARGET_SHIELDS[i]}
+    snippet=${TARGET_SNIPPETS[i]}
+    cmake_args=${TARGET_CMAKE_ARGS[i]}
+    artifact_name=${TARGET_ARTIFACT_NAMES[i]}
     output_name=$(get_output_name "$board" "$shield" "$artifact_name")
     output_names+=("$output_name")
 
@@ -759,8 +758,12 @@ layers = json.load(open(sys.argv[2]))
 def row(*fields):
     print("\x1f".join(str(field) for field in fields))
 
+# The drawing's layer count leads every answer, for the line that reports a
+# drawing in agreement.
+row("layers", len(layers))
+
 if len(keymap_layers) != len(layers):
-    row("count", len(keymap_layers), len(layers), " ".join(name for name, _ in keymap_layers))
+    row("count", len(keymap_layers), len(layers), " ".join(name for name, _ in keymap_layers), " ".join(layers))
     raise SystemExit
 
 def km_class(token):
@@ -846,18 +849,14 @@ PY
   }
   rm -f "$layers_json"
 
-  if [[ -z "$findings" ]]; then
-    print_success "$(get_drawn_layer_count "$yaml") layers, every key agrees with the keymap"
-    return
-  fi
-
-  local kind layer position behavior declared shown
+  local kind layer position behavior declared shown drawn_count errors_before=$CHECK_ERRORS
   while IFS=$'\x1f' read -r kind layer position behavior declared shown; do
     case "$kind" in
+      layers) drawn_count=$layer ;;
       count)
         check_fail "layer drift — keymap has $layer, drawing has $position"
         print_info "  keymap: $behavior"
-        print_info "  drawn:  $(get_drawn_layer_names "$yaml" 2>/dev/null || echo '?')"
+        print_info "  drawn:  $declared"
         ;;
       size) check_fail "$layer: keymap has $position keys, drawing has $behavior" ;;
       cell) check_fail "$layer position $position: keymap $behavior is $declared, drawing shows $shown" ;;
@@ -865,6 +864,10 @@ PY
       marker) check_fail "$layer is reached from position $position, but its drawing marks ${behavior:-(none)} held" ;;
     esac
   done <<<"$findings"
+
+  if [[ "$CHECK_ERRORS" -eq "$errors_before" ]]; then
+    print_success "$drawn_count layers, every key agrees with the keymap"
+  fi
 }
 
 cmd_check() {
@@ -895,8 +898,9 @@ cmd_check() {
 
   echo ""
   print_section "build.yaml"
-  local total i artifact
-  if total=$(get_target_count 2>/dev/null); then
+  local total i
+  if load_targets 2>/dev/null; then
+    total=${#TARGET_BOARDS[@]}
     if [[ "$total" -eq 0 ]]; then
       check_fail "no targets in $BUILD_YAML"
     else
@@ -905,8 +909,7 @@ cmd_check() {
         check_fail "target $i has no board — west needs one to build it"
       done
       for ((i = 0; i < total; i++)); do
-        artifact=$(get_artifact_name "$i")
-        if [[ -z "$artifact" ]]; then
+        if [[ -z "${TARGET_ARTIFACT_NAMES[i]}" ]]; then
           check_warn "target $i has no artifact-name — its filename falls back to the shield or board"
         fi
       done
@@ -1057,6 +1060,7 @@ cmd_flash() {
         print_error "Unknown option for flash: $1" >&2
         if [[ -f "$BUILD_YAML" ]]; then
           local names
+          load_targets 2>/dev/null || true
           names=$(list_output_names)
           print_info "flash takes target names, not options: ${names//$'\n'/ }" >&2
         else
@@ -1075,6 +1079,7 @@ cmd_flash() {
   if [[ ! -f "$BUILD_YAML" ]]; then
     refuse_outside_config_repo "$BUILD_YAML"
   fi
+  load_targets
 
   if [[ ${#targets[@]} -eq 0 ]]; then
     if ! tool_installed fzf; then
