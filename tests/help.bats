@@ -42,8 +42,13 @@ commands() {
   # A caller retries a usage error with other arguments and a failure as it
   # stands, so the two exit apart.
   bats_require_minimum_version 1.5.0
+  # Outside any config repo, so a refusal that failed to fire stops at the
+  # missing build.yaml with exit 1 rather than touching a keymap.
+  cd "$BATS_TEST_TMPDIR" || fail "no test directory"
   local args
-  for args in "bogus" "bogus --help" "bogus -h"; do
+  for args in "bogus" "bogus --help" "bogus -h" \
+    "align --x" "draw --x" "check --x" "update --x" \
+    "build --x" "sync --x" "clean --x" "flash --x"; do
     # shellcheck disable=SC2086 # each case is split into its words on purpose
     run --separate-stderr "$ZMK" $args
     [[ "$status" -eq 2 ]] || fail "zmk $args exited $status"

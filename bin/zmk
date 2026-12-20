@@ -514,26 +514,36 @@ cmd_draw() {
   print_success "$svg generated"
 }
 
-cmd_build() {
-  local force_update=false pristine=false
-
+# Reads build's options into BUILD_PRISTINE and BUILD_FORCE_UPDATE, refusing any
+# other argument in the name of the verb that was typed. sync reads them through
+# here before align and draw, so a mistyped flag rewrites nothing.
+parse_build_options() {
+  local verb="$1"
+  shift
+  BUILD_PRISTINE=false
+  BUILD_FORCE_UPDATE=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --pristine | -p)
-        pristine=true
+        BUILD_PRISTINE=true
         shift
         ;;
       --update)
-        force_update=true
+        BUILD_FORCE_UPDATE=true
         shift
         ;;
       *)
-        print_error "Unknown option for build: $1" >&2
-        print_info "build takes $(command_flag_names build). Run 'zmk build --help' for usage." >&2
-        exit 1
+        print_error "Unknown option for $verb: $1" >&2
+        print_info "$verb takes $(command_flag_names "$verb"). Run 'zmk $verb --help' for usage." >&2
+        exit 2
         ;;
     esac
   done
+}
+
+cmd_build() {
+  parse_build_options build "$@"
+  local force_update=$BUILD_FORCE_UPDATE pristine=$BUILD_PRISTINE
 
   check_requirements
   load_targets
@@ -634,6 +644,7 @@ cmd_build() {
 }
 
 cmd_sync() {
+  parse_build_options sync "$@"
   cmd_align
   cmd_draw
   cmd_build "$@"
@@ -651,7 +662,7 @@ cmd_clean() {
       *)
         print_error "Unknown option for clean: $1" >&2
         print_info "clean takes $(command_flag_names clean). Run 'zmk clean --help' for usage." >&2
-        exit 1
+        exit 2
         ;;
     esac
   done
@@ -1067,7 +1078,7 @@ cmd_flash() {
           print_info "flash takes target names from $BUILD_YAML, not options." >&2
         fi
         print_info "Run 'zmk flash --help' for usage." >&2
-        exit 1
+        exit 2
         ;;
       *)
         targets+=("${1%"$FIRMWARE_SUFFIX"}")
@@ -1362,8 +1373,17 @@ main() {
     --version | -v) echo "zmk $(get_version)" ;;
     --help | -h) show_help ;;
     *)
-      if ! command_row "$command" >/dev/null; then
+      local row args
+      if ! row=$(command_row "$command"); then
         refuse_unknown_command "$command"
+      fi
+      # A command whose row names no arguments reads none, so it refuses one
+      # here rather than running as if it were not typed.
+      IFS='|' read -r _ args _ <<<"$row"
+      if [[ -z "$args" && $# -gt 0 ]]; then
+        print_error "Unknown option for $command: $1" >&2
+        print_info "$command takes no options. Run 'zmk $command --help' for usage." >&2
+        exit 2
       fi
       "cmd_$command" "$@"
       ;;
