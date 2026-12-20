@@ -484,7 +484,7 @@ cmd_build() {
         ;;
       *)
         print_error "Unknown option for build: $1" >&2
-        print_info "build takes --pristine (-p) and --update. Run 'zmk build --help' for usage." >&2
+        print_info "build takes $(command_flag_names build). Run 'zmk build --help' for usage." >&2
         exit 1
         ;;
     esac
@@ -605,7 +605,7 @@ cmd_clean() {
         ;;
       *)
         print_error "Unknown option for clean: $1" >&2
-        print_info "clean takes --all. Run 'zmk clean --help' for usage." >&2
+        print_info "clean takes $(command_flag_names clean). Run 'zmk clean --help' for usage." >&2
         exit 1
         ;;
     esac
@@ -1064,7 +1064,7 @@ cmd_flash() {
   print_success "${#targets[@]} half/halves flashed"
 }
 
-do_self_update() {
+cmd_update() {
   if ! declare -F bashselfupdate_update &>/dev/null; then
     print_error "zmk update failed: bashselfupdate is not installed" >&2
     print_info "Re-run the installer: bash $ZMK_APP_DIR/install.sh" >&2
@@ -1093,16 +1093,20 @@ do_self_update() {
   fi
 }
 
-# name|args|description|example|options. The one place a command's synopsis is
-# written, so a command added here answers --help without a second entry
-# anywhere. options holds one entry per flag or argument, separated by ';', each
-# written as its name, '=', then what it does.
+# sync passes its arguments to build, so both rows read this one string.
+BUILD_OPTIONS="--pristine, -p=Rebuild from scratch. A changed CMake flag needs this;--update=Run west update even though config/west.yml is unchanged"
+
+# name|args|description|example|options. The one place a command is registered:
+# main runs cmd_<name> for each name here, and --help reads the row, so a
+# command added here needs no second entry anywhere. options holds one entry per
+# flag or argument, separated by ';', each written as its name, '=', then what
+# it does. An unknown-option error names the flags from it.
 ZMK_COMMANDS=(
-  "build|[--pristine] [--update]|Build every target in build.yaml|zmk build --pristine|--pristine, -p=Rebuild from scratch. A changed CMake flag needs this;--update=Run west update even though config/west.yml is unchanged"
+  "build|[--pristine] [--update]|Build every target in build.yaml|zmk build --pristine|${BUILD_OPTIONS}"
   "flash|[target...]|Flash each named half, or pick halves with fzf|zmk flash corne_left corne_right|target=A firmware name from build.yaml. With none, fzf offers all"
   "align||Column-align the keymap|zmk align|"
   "draw||Render the drawer yaml to SVG|zmk draw|"
-  "sync|[build options]|align, then draw, then build|zmk sync --pristine|--pristine, -p=Rebuild from scratch. A changed CMake flag needs this;--update=Run west update even though config/west.yml is unchanged"
+  "sync|[build options]|align, then draw, then build|zmk sync --pristine|${BUILD_OPTIONS}"
   "check||Report what is missing or has drifted|zmk check|"
   "clean|[--all]|Remove firmware and this repo's workspace|zmk clean|--all=Remove every repo's workspace, not just this one's"
   "update||Update zmk itself to the latest release|zmk update|"
@@ -1117,33 +1121,57 @@ command_names() {
   echo "$names"
 }
 
+# The table's row for one command name. Fails for a name the table lacks.
+command_row() {
+  local row
+  for row in "${ZMK_COMMANDS[@]}"; do
+    if [[ "${row%%|*}" == "$1" ]]; then
+      echo "$row"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# The flag names in a command's options, joined for an error to list.
+command_flag_names() {
+  local row options entry names=""
+  local -a entries
+  row=$(command_row "$1") || return 0
+  IFS='|' read -r _ _ _ _ options <<<"$row"
+  IFS=';' read -r -a entries <<<"$options"
+  for entry in "${entries[@]}"; do
+    names+="${names:+ and }${entry%%=*}"
+  done
+  echo "$names"
+}
+
 # Answers `zmk <command> --help` with that command's row of the table alone.
 verb_help() {
   local verb="$1" row name args description example options entry
   local -a entries
-  for row in "${ZMK_COMMANDS[@]}"; do
-    IFS='|' read -r name args description example options <<<"$row"
-    if [[ "$name" == "$verb" ]]; then
-      echo "Usage: zmk $name${args:+ $args}"
-      echo ""
-      echo "  $description"
-      echo ""
-      if [[ -n "$options" ]]; then
-        echo "Options:"
-        IFS=';' read -r -a entries <<<"$options"
-        for entry in "${entries[@]}"; do
-          printf '  %-16s %s\n' "${entry%%=*}" "${entry#*=}"
-        done
-        echo ""
-      fi
-      echo "Example:"
-      echo "  $example"
-      echo ""
-      echo "Every command: zmk --help"
-      return 0
-    fi
-  done
-  show_help
+  if ! row=$(command_row "$verb"); then
+    show_help
+    return 0
+  fi
+
+  IFS='|' read -r name args description example options <<<"$row"
+  echo "Usage: zmk $name${args:+ $args}"
+  echo ""
+  echo "  $description"
+  echo ""
+  if [[ -n "$options" ]]; then
+    echo "Options:"
+    IFS=';' read -r -a entries <<<"$options"
+    for entry in "${entries[@]}"; do
+      printf '  %-16s %s\n' "${entry%%=*}" "${entry#*=}"
+    done
+    echo ""
+  fi
+  echo "Example:"
+  echo "  $example"
+  echo ""
+  echo "Every command: zmk --help"
 }
 
 show_help() {
@@ -1252,21 +1280,16 @@ main() {
   fi
 
   case "$command" in
-    build) cmd_build "$@" ;;
-    flash) cmd_flash "$@" ;;
-    align) cmd_align "$@" ;;
-    draw) cmd_draw "$@" ;;
-    sync) cmd_sync "$@" ;;
-    check) cmd_check "$@" ;;
-    clean) cmd_clean "$@" ;;
-    update) do_self_update ;;
     --version | -v) echo "zmk $(get_version)" ;;
     --help | -h) show_help ;;
     *)
-      print_error "Unknown command: $command" >&2
-      print_info "Commands: $(command_names)" >&2
-      print_info "Run 'zmk --help' for usage." >&2
-      exit 1
+      if ! command_row "$command" >/dev/null; then
+        print_error "Unknown command: $command" >&2
+        print_info "Commands: $(command_names)" >&2
+        print_info "Run 'zmk --help' for usage." >&2
+        exit 1
+      fi
+      "cmd_$command" "$@"
       ;;
   esac
 }
