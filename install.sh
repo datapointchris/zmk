@@ -148,8 +148,8 @@ fi
 
 # The tools zmk needs are declared once, in the ZMK_TOOLS table in bin/zmk,
 # each row as tool|what zmk needs it for|how to install it. bin/zmk is on disk
-# by now, so its rows are read rather than copied. Running bin/zmk to list them
-# would need python3, which is one of the tools being checked.
+# by now, so its rows are read rather than copied. No zmk command prints the
+# table, so the rows are read from the file itself.
 while IFS='|' read -r tool purpose install; do
   if ! tool_installed "$tool"; then
     error "$tool is not installed — zmk needs it $purpose"

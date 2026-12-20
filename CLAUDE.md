@@ -69,8 +69,9 @@ rev-parse call it. The bashselfupdate library is the sanctioned exception: it ru
 for `zmk update`, the release notice and the installer's move to the newest tag.
 
 The other tools zmk drives each run from one place: `keymap-align` in `cmd_align`, `keymap` in
-`cmd_draw`, `udisksctl` and `findmnt` in `mount_new_device`, and `python3` in the symlink
-resolution at the top of `bin/zmk` and in `check_layer_drift`.
+`cmd_draw`, `udisksctl` and `findmnt` in `mount_new_device`, and `python3` in
+`check_layer_drift`. `bin/zmk` resolves its own symlink with `readlink`, so only `check` starts
+`python3`.
 
 ## `draw` renders, it does not parse
 

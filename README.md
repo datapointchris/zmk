@@ -43,7 +43,7 @@ zmk also needs these on `PATH`:
 - keymap-align runs in `align`, and keymap-drawer's `keymap` runs in `draw`. Each command stops
   with the `uv tool install` line above when its tool is missing.
 - mikefarah's `yq` reads `build.yaml` and the drawing.
-- `python3` resolves the installed symlink and compares the drawing to the keymap.
+- `python3` compares the drawing to the keymap in `check`.
 - `fzf` is the flash picker.
 - `udisksctl`, from udisks2, mounts the bootloader on Linux.
 - `lsblk` and `findmnt`, from util-linux, find the bootloader and its mount point on Linux.

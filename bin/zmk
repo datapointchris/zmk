@@ -7,10 +7,14 @@
 
 set -euo pipefail
 
+# Follows the link chain back to the checkout, since the installer puts a link
+# to this file on PATH. readlink without -f reads one link on GNU and BSD alike.
 SCRIPT_PATH="${BASH_SOURCE[0]:-$0}"
-if [[ -L "$SCRIPT_PATH" ]]; then
-  SCRIPT_PATH="$(python3 -c "import os; print(os.path.realpath('$SCRIPT_PATH'))")"
-fi
+while [[ -L "$SCRIPT_PATH" ]]; do
+  LINK_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd -P)"
+  SCRIPT_PATH="$(readlink "$SCRIPT_PATH")"
+  [[ "$SCRIPT_PATH" == /* ]] || SCRIPT_PATH="$LINK_DIR/$SCRIPT_PATH"
+done
 ZMK_APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
 
 # The help grammar and status lines come from a shell formatting library where
@@ -79,7 +83,7 @@ tool_installed() {
 ZMK_TOOLS=(
   "docker|to build firmware in ZMK's build container|Install Docker, runnable without sudo"
   "yq|to read build.yaml and the drawing|Install mikefarah's yq"
-  "python3|to resolve its own symlink and compare the drawing to the keymap|Install python3"
+  "python3|to compare the drawing to the keymap|Install python3"
   "keymap-align|to align the keymap|Install it with uv tool install keymap-align"
   "keymap|to render the drawing, as keymap-drawer's CLI|Install it with uv tool install keymap-drawer"
 )
