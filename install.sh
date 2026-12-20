@@ -139,16 +139,16 @@ if [[ -d "$HOME/.local/share/zmk-build/.git" ]]; then
   success "Removed the zmk-build clone"
 fi
 
-# tool|what zmk uses it for. python3 is needed before any command runs, because
-# zmk resolves its own symlink with it.
-for dependency in \
-  "docker|to build firmware" \
-  "yq|to read build.yaml and the drawing" \
-  "python3|to resolve its own symlink and compare the drawing to the keymap"; do
-  if ! tool_installed "${dependency%%|*}"; then
-    error "${dependency%%|*} is not installed — zmk needs it ${dependency#*|}"
+# The tools zmk needs are declared once, in the ZMK_TOOLS table in bin/zmk,
+# each row as tool|what zmk needs it for|how to install it. bin/zmk is on disk
+# by now, so its rows are read rather than copied. Running bin/zmk to list them
+# would need python3, which is one of the tools being checked.
+while IFS='|' read -r tool purpose install; do
+  if ! tool_installed "$tool"; then
+    error "$tool is not installed — zmk needs it $purpose"
+    error "  $install"
   fi
-done
+done < <(sed -n '/^ZMK_TOOLS=(/,/^)/p' "$INSTALL_DIR/bin/zmk" | sed -n 's/^  "\(.*\)"$/\1/p')
 
 if tool_installed zmk; then
   info "Run 'zmk --help' to get started"

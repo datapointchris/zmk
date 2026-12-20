@@ -65,9 +65,55 @@ else
 fi
 
 # Whether a program zmk drives is on PATH. Every dependency probe goes through
-# here; each caller keeps its own message about what the tool is for.
+# here.
 tool_installed() {
   command -v "$1" &>/dev/null
+}
+
+# tool|what zmk needs it for|how to install it. The one list of the programs
+# every zmk installation needs. check verifies each one, help lists them, and a
+# verb that runs one refuses through require_tool. install.sh reads these rows
+# from this file with sed, so each row stays a literal string on its own line.
+# fzf and the Linux mount tools are left out, because only flash uses them and
+# it runs without fzf.
+ZMK_TOOLS=(
+  "docker|to build firmware in ZMK's build container|Install Docker, runnable without sudo"
+  "yq|to read build.yaml and the drawing|Install mikefarah's yq"
+  "python3|to resolve its own symlink and compare the drawing to the keymap|Install python3"
+  "keymap-align|to align the keymap|Install it with uv tool install keymap-align"
+  "keymap|to render the drawing, as keymap-drawer's CLI|Install it with uv tool install keymap-drawer"
+)
+
+# The table's row for one tool.
+tool_row() {
+  local row
+  for row in "${ZMK_TOOLS[@]}"; do
+    if [[ "${row%%|*}" == "$1" ]]; then
+      echo "$row"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# The tool names from the table, comma-separated, for help to list.
+tool_names() {
+  local row names=""
+  for row in "${ZMK_TOOLS[@]}"; do
+    names+="${names:+, }${row%%|*}"
+  done
+  echo "$names"
+}
+
+# Refuses the verb that needs a tool when the tool is missing, with the table's
+# reason and install step.
+require_tool() {
+  local tool="$1" verb="$2" purpose install
+  tool_installed "$tool" && return 0
+  IFS='|' read -r _ purpose install <<<"$(tool_row "$tool")"
+  print_error "$tool is not installed — zmk needs it $purpose" >&2
+  print_info "$install, then rerun zmk $verb" >&2
+  exit 1
 }
 
 # Sourced if present rather than required, so every command but `update` runs
@@ -262,11 +308,7 @@ check_requirements() {
   # Every build step runs in a container, so a daemon that is down or refuses
   # this user would otherwise surface as Docker's own socket error, after the
   # workspace lines have already printed.
-  if ! tool_installed docker; then
-    print_error "Docker is not installed — zmk builds firmware in ZMK's build container" >&2
-    print_info "Install Docker, then rerun zmk build" >&2
-    exit 1
-  fi
+  require_tool docker build
 
   if ! docker info >/dev/null 2>&1; then
     print_error "Docker is not running, or not runnable without sudo" >&2
@@ -435,11 +477,7 @@ cmd_align() {
   stem=$(get_stem)
   keymap=$(keymap_path "$stem")
 
-  if ! tool_installed keymap-align; then
-    print_error "keymap-align is not installed — zmk align runs it to align the keymap" >&2
-    print_info "Install it: uv tool install keymap-align" >&2
-    exit 1
-  fi
+  require_tool keymap-align align
 
   keymap-align format -k "$keymap"
   print_success "$keymap aligned"
@@ -459,11 +497,7 @@ cmd_draw() {
     exit 1
   fi
 
-  if ! tool_installed keymap; then
-    print_error "keymap (keymap-drawer) is not installed — zmk draw runs it to render the SVG" >&2
-    print_info "Install it: uv tool install keymap-drawer" >&2
-    exit 1
-  fi
+  require_tool keymap draw
 
   keymap -c "$DRAWER_CONFIG" draw "$yaml" >"$svg"
   print_success "$svg generated"
@@ -857,19 +891,14 @@ cmd_check() {
 
   echo ""
   print_section "Tools"
-  local tool
-  for tool in docker yq python3 keymap-align keymap; do
+  local row tool install
+  for row in "${ZMK_TOOLS[@]}"; do
+    IFS='|' read -r tool _ install <<<"$row"
     if tool_installed "$tool"; then
       print_success "$tool"
     else
       check_fail "$tool not installed"
-      case "$tool" in
-        keymap-align) print_info "Install it: uv tool install keymap-align" >&2 ;;
-        keymap) print_info "Install it: uv tool install keymap-drawer" >&2 ;;
-        docker) print_info "Install Docker, runnable without sudo, then rerun zmk check" >&2 ;;
-        yq) print_info "Install mikefarah's yq, then rerun zmk check" >&2 ;;
-        python3) print_info "Install python3, then rerun zmk check" >&2 ;;
-      esac
+      print_info "$install, then rerun zmk check" >&2
     fi
   done
 
@@ -1221,7 +1250,7 @@ show_help() {
 
   help_section "Requirements"
   help_text \
-    "  - Docker, yq, python3, keymap-align, keymap (keymap-drawer)" \
+    "  - $(tool_names)" \
     "  - build.yaml and config/ in the current directory" \
     "  - shared/ beside the repo's main checkout (or ZMK_SHARED_DIR env var)" \
     "  - fzf for the flash picker, and udisks2 on Linux"
