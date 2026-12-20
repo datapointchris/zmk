@@ -46,7 +46,7 @@ replace it would remove several gigabytes of west checkout. Where the cache alre
 workspace of that name, both keep the cached one. The installer then removes the other copy with
 the directory it replaces.
 
-## `yq` and the build container each have one door
+## `yq`, `git` and the build container each have one door
 
 Every `yq` read goes through a getter. The `get_*` functions under `build.yaml` read the build
 targets, and the `get_drawn_*` functions read the drawer yaml. A new read gets a getter beside
@@ -61,6 +61,12 @@ that check.
 Every container that builds or updates the workspace starts through `run_in_container`, which runs
 it as the caller with `HOME=/tmp`. `reclaim_from_root` is the one `docker run` outside it. It runs
 as the image's root on purpose, because only root can hand root-owned files back to the caller.
+
+Every `git` call goes through `run_git`, which each of `bin/zmk` and `install.sh` defines for
+itself. The installer cannot source `bin/zmk` before it has cloned it. In `bin/zmk`,
+`main_checkout` and `get_version` call it. In `install.sh`, the two clones, the pull and the
+rev-parse call it. The bashselfupdate library is the sanctioned exception: it runs its own `git`
+for `zmk update`, the release notice and the installer's move to the newest tag.
 
 The other tools zmk drives each run from one place: `keymap-align` in `cmd_align`, `keymap` in
 `cmd_draw`, `udisksctl` and `findmnt` in `mount_new_device`, and `python3` in the symlink

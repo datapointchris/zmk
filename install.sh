@@ -20,6 +20,13 @@ tool_installed() {
   command -v "$1" &>/dev/null
 }
 
+# Every git call in this script goes through here, so an environment setting or
+# a timeout has one place to attach. Each caller decides what a failed git
+# means. The bashselfupdate functions sourced below run their own git.
+run_git() {
+  git "$@"
+}
+
 if ! tool_installed git; then
   error "git is required but not installed"
   exit 1
@@ -70,7 +77,7 @@ install_bashselfupdate() {
   if [[ ! -d "$dir/.git" ]]; then
     rm -rf "$dir"
     mkdir -p "$(dirname "$dir")"
-    git clone --quiet "$BASHSELFUPDATE_REPO_URL" "$dir" || return 1
+    run_git clone --quiet "$BASHSELFUPDATE_REPO_URL" "$dir" || return 1
   fi
 
   source "$dir/lib/version.sh"
@@ -97,7 +104,7 @@ if [[ ! -d "$INSTALL_DIR/.git" ]]; then
   if [[ -d "$INSTALL_DIR" ]]; then
     rm -rf "$INSTALL_DIR"
   fi
-  if ! git clone --quiet "$REPO_URL" "$INSTALL_DIR"; then
+  if ! run_git clone --quiet "$REPO_URL" "$INSTALL_DIR"; then
     error "Failed to clone zmk repository"
     exit 1
   fi
@@ -117,11 +124,11 @@ if declare -F bashselfupdate_checkout_latest &>/dev/null; then
 else
   # Reachable only when bashselfupdate could not be installed above. Without it,
   # `zmk update` cannot have left a detached HEAD, so pull works here.
-  if ! git -C "$INSTALL_DIR" pull --quiet; then
+  if ! run_git -C "$INSTALL_DIR" pull --quiet; then
     error "Failed to update zmk"
     exit 1
   fi
-  success "zmk updated from $(git -C "$INSTALL_DIR" rev-parse --abbrev-ref HEAD)"
+  success "zmk updated from $(run_git -C "$INSTALL_DIR" rev-parse --abbrev-ref HEAD)"
 fi
 
 ln -sf "$INSTALL_DIR/bin/zmk" "$BIN_DIR/zmk"

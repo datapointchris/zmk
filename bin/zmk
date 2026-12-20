@@ -123,11 +123,19 @@ if [[ -f "$BASHSELFUPDATE_LOAD" ]]; then
   source "$BASHSELFUPDATE_LOAD"
 fi
 
+# Every git call in this file goes through here, so an environment setting or a
+# timeout has one place to attach. Each caller decides what a failed git means
+# for its own question. bashselfupdate runs its own git for `update` and the
+# release notice.
+run_git() {
+  git "$@"
+}
+
 # A worktree resolves to its repo's main checkout, so it builds in that
 # checkout's workspace and mounts the shared/ module beside it.
 main_checkout() {
   local common_dir
-  if common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+  if common_dir=$(run_git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
     dirname "$common_dir"
   else
     pwd
@@ -158,7 +166,7 @@ ZMK_SHARED_DIR="${ZMK_SHARED_DIR:-$(dirname "$REPO_CHECKOUT")/shared}"
 CONTAINER_SHARED="$CONTAINER_WORKSPACE/zmk-shared"
 
 get_version() {
-  git -C "$ZMK_APP_DIR" describe --tags --always 2>/dev/null || echo "dev"
+  run_git -C "$ZMK_APP_DIR" describe --tags --always 2>/dev/null || echo "dev"
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
