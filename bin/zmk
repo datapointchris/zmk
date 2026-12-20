@@ -155,6 +155,12 @@ keymap_path() { echo "$CONFIG_DIR/$1.keymap"; }
 drawer_yaml_path() { echo "${1}_keymap.yaml"; }
 drawer_svg_path() { echo "${1}_keymap.svg"; }
 
+# A target's firmware lands in the repo root, named for its output name. The
+# suffix is held apart so clean and build's listing can glob every firmware file
+# and flash can accept a name typed with or without it.
+FIRMWARE_SUFFIX=".uf2"
+firmware_path() { echo "${1}${FIRMWARE_SUFFIX}"; }
+
 # ─────────────────────────────────────────────────────────────────────────────
 # build.yaml
 # ─────────────────────────────────────────────────────────────────────────────
@@ -400,7 +406,7 @@ build_target() {
         -DZephyr_DIR=${CONTAINER_WORKSPACE}/zephyr/share/zephyr-package/cmake \
         -DZMK_EXTRA_MODULES=${CONTAINER_SHARED}
 
-      cp ${build_dir}/zephyr/zmk.uf2 ${CONTAINER_OUTPUT}/${output_name}.uf2
+      cp ${build_dir}/zephyr/zmk.uf2 ${CONTAINER_OUTPUT}/$(firmware_path "$output_name")
     "
 }
 
@@ -524,9 +530,10 @@ cmd_build() {
   local failed=0
   for ((i = 0; i < ${#pids[@]}; i++)); do
     if wait "${pids[$i]}"; then
-      local size
-      size=$(du -h "${output_names[$i]}.uf2" 2>/dev/null | cut -f1)
-      print_success "${output_names[$i]}.uf2 ($size)"
+      local firmware size
+      firmware=$(firmware_path "${output_names[$i]}")
+      size=$(du -h "$firmware" 2>/dev/null | cut -f1)
+      print_success "$firmware ($size)"
     else
       print_error "${output_names[$i]} failed — log: ${log_files[$i]}" >&2
       tail -20 "${log_files[$i]}" >&2 2>/dev/null
@@ -552,7 +559,7 @@ cmd_build() {
   print_header "Build Complete" "green"
   print_success "$total target(s) built in $((elapsed / 60))m $((elapsed % 60))s"
   echo ""
-  ls -lh ./*.uf2 2>/dev/null || true
+  ls -lh ./*"$FIRMWARE_SUFFIX" 2>/dev/null || true
 }
 
 cmd_sync() {
@@ -590,7 +597,7 @@ cmd_clean() {
     return 0
   fi
 
-  rm -f ./*.uf2 2>/dev/null || true
+  rm -f ./*"$FIRMWARE_SUFFIX" 2>/dev/null || true
   if [[ -d "$ZMK_WORKSPACE" ]]; then
     print_warning "Removing workspace at $ZMK_WORKSPACE" >&2
     reclaim_from_root "$ZMK_WORKSPACE"
@@ -912,7 +919,8 @@ wait_for_bootloader() {
 }
 
 flash_one() {
-  local uf2="$1"
+  local name="$1" uf2
+  uf2=$(firmware_path "$name")
 
   if [[ ! -f "$uf2" ]]; then
     print_error "$uf2 not found — run 'zmk build' first" >&2
@@ -922,7 +930,7 @@ flash_one() {
   local before
   before=$(list_attached)
 
-  print_info "Double-tap reset on the half for ${uf2%.uf2} (${FLASH_TIMEOUT}s)"
+  print_info "Double-tap reset on the half for $name (${FLASH_TIMEOUT}s)"
 
   local device
   if ! device=$(wait_for_bootloader "$before"); then
@@ -966,7 +974,7 @@ cmd_flash() {
         exit 1
         ;;
       *)
-        targets+=("$1")
+        targets+=("${1%"$FIRMWARE_SUFFIX"}")
         shift
         ;;
     esac
@@ -996,13 +1004,13 @@ cmd_flash() {
     done <<<"$chosen"
   fi
 
-  # A name build.yaml does not produce never gets a .uf2 from `zmk build`, so
+  # A name build.yaml does not produce never gets firmware from `zmk build`, so
   # it is refused with the names that do, before any half waits on a bootloader.
   local known name unknown=0
   known=$(list_output_names)
   for name in "${targets[@]}"; do
-    if ! grep -Fxq -- "${name%.uf2}" <<<"$known"; then
-      print_error "No target ${name%.uf2} in $BUILD_YAML; targets: ${known//$'\n'/ }" >&2
+    if ! grep -Fxq -- "$name" <<<"$known"; then
+      print_error "No target $name in $BUILD_YAML; targets: ${known//$'\n'/ }" >&2
       unknown=1
     fi
   done
@@ -1013,7 +1021,7 @@ cmd_flash() {
   local target failed=0
   for target in "${targets[@]}"; do
     echo ""
-    if ! flash_one "${target%.uf2}.uf2"; then
+    if ! flash_one "$target"; then
       failed=1
     fi
   done
