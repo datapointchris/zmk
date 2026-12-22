@@ -152,7 +152,33 @@ REPO_CHECKOUT=$(main_checkout)
 # the installer removes a non-repo directory it finds.
 ZMK_WORKSPACE_BASE="${XDG_CACHE_HOME:-$HOME/.cache}/zmk"
 ZMK_LEGACY_WORKSPACE_BASE="${XDG_DATA_HOME:-$HOME/.local/share}/zmk"
-ZMK_WORKSPACE="${ZMK_WORKSPACE:-${ZMK_WORKSPACE_BASE}/$(basename "$REPO_CHECKOUT")}"
+
+# name|what it sets|default. The one list of zmk's own settings, each an
+# environment variable of that name. resolve_settings fills in the default of
+# each one left unset or empty, and help lists the rows. The default comes last
+# because a path may hold a '|', which read keeps in its last field.
+#
+# The shared module is not managed by west. It is bind-mounted straight into the
+# container, so edits take effect without a push/pull cycle. CI has no bind-mount
+# and resolves the module through config/west.yml, which is why a shared change
+# is pushed first.
+ZMK_SETTINGS=(
+  "ZMK_WORKSPACE|Build workspace for this repo and its worktrees|${ZMK_WORKSPACE_BASE}/$(basename "$REPO_CHECKOUT")"
+  "ZMK_SHARED_DIR|Shared behaviors module to bind-mount|$(dirname "$REPO_CHECKOUT")/shared"
+  "ZMK_FLASH_TIMEOUT|Seconds flash waits for each half's bootloader|60"
+)
+
+resolve_settings() {
+  local row name default
+  for row in "${ZMK_SETTINGS[@]}"; do
+    IFS='|' read -r name _ default <<<"$row"
+    if [[ -z "${!name:-}" ]]; then
+      printf -v "$name" '%s' "$default"
+    fi
+  done
+}
+resolve_settings
+
 DOCKER_IMAGE="zmkfirmware/zmk-build-arm:stable"
 BUILD_YAML="build.yaml"
 CONFIG_DIR="config"
@@ -162,11 +188,6 @@ ALIGN_CONFIG="keymap_align.toml"
 CONTAINER_WORKSPACE="/workspaces/zmk"
 CONTAINER_CONFIG="/workspaces/zmk/config"
 CONTAINER_OUTPUT="/workspaces/output"
-
-# Not managed by west — bind-mounted straight into the container, so edits take
-# effect without a push/pull cycle. CI has no bind-mount and resolves the module
-# through config/west.yml, which is why a shared change is pushed first.
-ZMK_SHARED_DIR="${ZMK_SHARED_DIR:-$(dirname "$REPO_CHECKOUT")/shared}"
 CONTAINER_SHARED="$CONTAINER_WORKSPACE/zmk-shared"
 
 get_version() {
@@ -336,7 +357,7 @@ check_requirements() {
 
   if [[ ! -f "$ZMK_SHARED_DIR/zephyr/module.yml" ]]; then
     print_error "Shared behaviors module not found at $ZMK_SHARED_DIR" >&2
-    print_info "Expected sibling 'shared/' directory with zephyr/module.yml" >&2
+    print_info "The module is a directory holding zephyr/module.yml" >&2
     print_info "Override with ZMK_SHARED_DIR environment variable" >&2
     exit 1
   fi
@@ -1019,8 +1040,6 @@ cmd_check() {
 # waits for whatever is new, then confirms INFO_UF2.TXT before writing to it.
 # ─────────────────────────────────────────────────────────────────────────────
 
-FLASH_TIMEOUT="${ZMK_FLASH_TIMEOUT:-60}"
-
 list_attached() {
   if [[ "$(uname -s)" == "Darwin" ]]; then
     find /Volumes -maxdepth 1 -mindepth 1 2>/dev/null | sort
@@ -1056,7 +1075,7 @@ wait_for_bootloader() {
   local before="$1"
   local elapsed=0 after new
 
-  while ((elapsed < FLASH_TIMEOUT)); do
+  while ((elapsed < ZMK_FLASH_TIMEOUT)); do
     after=$(list_attached)
     new=$(comm -13 <(echo "$before") <(echo "$after") | head -1)
     if [[ -n "$new" ]]; then
@@ -1082,11 +1101,11 @@ flash_one() {
   local before
   before=$(list_attached)
 
-  print_info "Double-tap reset on the half for $name (${FLASH_TIMEOUT}s)"
+  print_info "Double-tap reset on the half for $name (${ZMK_FLASH_TIMEOUT}s)"
 
   local device
   if ! device=$(wait_for_bootloader "$before"); then
-    print_error "No bootloader volume appeared within ${FLASH_TIMEOUT}s" >&2
+    print_error "No bootloader volume appeared within ${ZMK_FLASH_TIMEOUT}s" >&2
     return 1
   fi
 
@@ -1338,12 +1357,12 @@ show_help() {
     "  path derives from the single config/*.keymap, so a repo names itself" \
     "  once: config/corne.keymap gives corne_keymap.yaml and corne_keymap.svg." \
     "" \
-    "  Builds use a per-repo workspace under ~/.cache/zmk/<repo>/, so" \
-    "  different ZMK versions do not interfere. They are incremental by" \
-    "  default and run in parallel across targets." \
+    "  Builds use a workspace of their own for each repo, so different ZMK" \
+    "  versions do not interfere. They are incremental by default and run" \
+    "  in parallel across targets." \
     "" \
-    "  The sibling shared/ directory is bind-mounted into the build, so a" \
-    "  change there takes effect without a commit. CI has no bind-mount and" \
+    "  The shared module is bind-mounted into the build, so a change there" \
+    "  takes effect without a commit. CI has no bind-mount and" \
     "  resolves it through config/west.yml — push shared before the board repo."
 
   help_section "build.yaml Fields"
@@ -1357,16 +1376,15 @@ show_help() {
   help_text \
     "  - $(tool_names)" \
     "  - build.yaml and config/ in the current directory" \
-    "  - shared/ beside the repo's main checkout (or ZMK_SHARED_DIR env var)" \
+    "  - the shared module, at ZMK_SHARED_DIR or its default below" \
     "  - fzf for the flash picker, and udisks2 on Linux"
 
   help_section "Environment"
-  help_row "ZMK_WORKSPACE" "" "Build workspace for this repo (default ~/.cache/zmk/<repo>,"
-  help_row "" "" "or \$XDG_CACHE_HOME/zmk/<repo> when that is set; a worktree"
-  help_row "" "" "uses its main checkout's)"
-  help_row "ZMK_SHARED_DIR" "" "Shared behaviors module to bind-mount (default shared/"
-  help_row "" "" "beside the main checkout)"
-  help_row "ZMK_FLASH_TIMEOUT" "" "Seconds flash waits for each half's bootloader (default 60)"
+  local default
+  for row in "${ZMK_SETTINGS[@]}"; do
+    IFS='|' read -r name description default <<<"$row"
+    help_row "$name" "" "$description (default $default)"
+  done
 
   help_section "Examples"
   help_row "zmk check" "" "# What is missing or drifted"
