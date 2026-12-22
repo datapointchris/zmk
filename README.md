@@ -98,6 +98,9 @@ make every derived path ambiguous.
 
 A target's firmware is named for its `artifact-name`, else the first word of its `shield`, else its
 `board`. That name is what `zmk flash` takes. `check` warns on a target with no `artifact-name`.
+The name becomes part of a file path, so it cannot hold a slash or open with a dot or a dash. `build`
+and `flash` refuse a `build.yaml` with such a name, and `check` reports it. A board such as
+`nice_nano//zmk` holds a slash, so a target with no `shield` needs an `artifact-name` there.
 
 ## `build` — ZMK's CI build, run where the config is
 

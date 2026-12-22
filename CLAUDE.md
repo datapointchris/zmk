@@ -59,6 +59,10 @@ field was there. An empty board is the one empty field that is a defect. `target
 is the check on it, which `build` refuses on and `check` reports. The comment above that function
 lists why every other field's empty value is legitimate. A new required field joins that check.
 
+A `build.yaml` value reaches the container as an argument to `build_target`'s fixed script, never as
+text inside it, so a quote in one cannot become a command. A new field joins `west_args` there. An
+output name also becomes part of host paths, and `targets_with_unsafe_name` is the check on it.
+
 Every container that builds or updates the workspace starts through `run_in_container`, which runs
 it as the caller with `HOME=/tmp`. `reclaim_from_root` is the one `docker run` outside it. It runs
 as the image's root on purpose, because only root can hand root-owned files back to the caller.

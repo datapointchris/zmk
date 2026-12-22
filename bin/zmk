@@ -265,16 +265,17 @@ get_drawn_layers_json() {
   yq -o=json '.layers' "$1"
 }
 
-# artifact-name > first word of shield > board
+# artifact-name > first word of shield > board. printf because echo would take a
+# name such as -n as its own option and print nothing.
 get_output_name() {
   local board="$1" shield="$2" artifact_name="$3"
 
   if [[ -n "$artifact_name" ]]; then
-    echo "$artifact_name"
+    printf '%s\n' "$artifact_name"
   elif [[ -n "$shield" ]]; then
-    echo "${shield%% *}"
+    printf '%s\n' "${shield%% *}"
   else
-    echo "$board"
+    printf '%s\n' "$board"
   fi
 }
 
@@ -298,6 +299,30 @@ targets_without_board() {
       echo "$i"
     fi
   done
+}
+
+# An output name becomes part of the build directory, the log in /tmp and the
+# firmware file in the repo root. A slash or a leading dot can point those
+# outside the directory they belong in, and cp and du read a leading dash as an
+# option. check reports these targets, and build and flash refuse them.
+OUTPUT_NAME_RULE="a firmware name cannot hold a slash or open with a dot or a dash"
+targets_with_unsafe_name() {
+  local i=0 name
+  while IFS= read -r name; do
+    case "$name" in
+      */* | .* | -*) echo "$i" ;;
+    esac
+    i=$((i + 1))
+  done < <(list_output_names)
+}
+
+refuse_unsafe_output_names() {
+  local verb="$1" unsafe
+  unsafe=$(targets_with_unsafe_name)
+  [[ -n "$unsafe" ]] || return 0
+  print_error "Unusable firmware name for target ${unsafe//$'\n'/, } in $BUILD_YAML — $OUTPUT_NAME_RULE" >&2
+  print_info "Set a plain artifact-name: on that entry under include, then rerun zmk $verb" >&2
+  exit 1
 }
 
 check_requirements() {
@@ -429,54 +454,71 @@ ensure_workspace() {
   save_manifest_hash
 }
 
+# Every build.yaml value reaches the container as an argument to a fixed script,
+# so a quote or a semicolon in one stays part of the value. Writing a value into
+# the script's text would let a cloned config repo run commands with this repo
+# mounted writable.
 build_target() {
   local board="$1" shield="$2" output_name="$3" snippet="$4" cmake_args="$5" pristine="$6"
   local build_dir="build/${output_name}"
+  local west_args=(-s zmk/app -d "$build_dir" -b "$board")
 
-  local pristine_arg=""
   if [[ "$pristine" == "true" ]]; then
-    pristine_arg="-p"
+    west_args+=(-p)
   fi
 
-  local snippet_arg=""
   if [[ -n "$snippet" ]]; then
-    snippet_arg="-S $snippet"
+    west_args+=(-S "$snippet")
   fi
 
-  local shield_arg=""
+  west_args+=(--)
+
   if [[ -n "$shield" ]]; then
-    shield_arg="-DSHIELD='${shield}'"
+    west_args+=("-DSHIELD=${shield}")
   fi
 
-  local board_root_arg=""
+  # The one field that holds several arguments, so it is split at its spaces.
+  if [[ -n "$cmake_args" ]]; then
+    local cmake_words
+    read -r -a cmake_words <<<"$cmake_args"
+    west_args+=(${cmake_words[@]+"${cmake_words[@]}"})
+  fi
+
   if [[ -d "$(pwd)/boards" ]]; then
-    board_root_arg="-DBOARD_ROOT=${CONTAINER_OUTPUT}"
+    west_args+=("-DBOARD_ROOT=${CONTAINER_OUTPUT}")
   fi
 
   # ZMK_EXTRA_MODULES, never ZEPHYR_EXTRA_MODULES: ZMK sets the latter itself to
   # register its own board definitions, and a CLI -D clobbers that list, which
   # surfaces as "No board named 'nice_nano' found".
+  west_args+=(
+    "-DZMK_CONFIG=${CONTAINER_CONFIG}"
+    "-DZephyr_DIR=${CONTAINER_WORKSPACE}/zephyr/share/zephyr-package/cmake"
+    "-DZMK_EXTRA_MODULES=${CONTAINER_SHARED}"
+  )
+
+  # shellcheck disable=SC2016 # the container's bash expands these, not this one
   run_in_container \
     -v "$ZMK_WORKSPACE":"$CONTAINER_WORKSPACE" \
     -v "$(pwd)/$CONFIG_DIR":"$CONTAINER_CONFIG" \
     -v "$(pwd)":"$CONTAINER_OUTPUT" \
     -v "$ZMK_SHARED_DIR":"$CONTAINER_SHARED":ro \
-    -e "ZMK_CMAKE_ARGS=${cmake_args}" \
     -w "$CONTAINER_WORKSPACE" \
     "$DOCKER_IMAGE" \
-    /bin/bash -c "
-      export ZEPHYR_BASE=${CONTAINER_WORKSPACE}/zephyr
+    /bin/bash -c '
+      export ZEPHYR_BASE="$1"
+      built="$2"
+      firmware="$3"
+      shift 3
 
-      west build -s zmk/app -d ${build_dir} -b ${board} ${pristine_arg} ${snippet_arg} -- \
-        ${shield_arg} \
-        \${ZMK_CMAKE_ARGS} \
-        ${board_root_arg} \
-        -DZMK_CONFIG=${CONTAINER_CONFIG} \
-        -DZephyr_DIR=${CONTAINER_WORKSPACE}/zephyr/share/zephyr-package/cmake \
-        -DZMK_EXTRA_MODULES=${CONTAINER_SHARED}
+      west build "$@"
 
-      cp ${build_dir}/zephyr/zmk.uf2 ${CONTAINER_OUTPUT}/$(firmware_path "$output_name")
-    "
+      cp "$built" "$firmware"
+    ' zmk-build \
+    "$CONTAINER_WORKSPACE/zephyr" \
+    "$build_dir/zephyr/zmk.uf2" \
+    "$CONTAINER_OUTPUT/$(firmware_path "$output_name")" \
+    "${west_args[@]}"
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -557,6 +599,7 @@ cmd_build() {
     print_info "Add a board: field to that entry under include, then rerun zmk build" >&2
     exit 1
   fi
+  refuse_unsafe_output_names build
 
   print_header "ZMK Build" "blue"
   print_info "Workspace: $ZMK_WORKSPACE"
@@ -919,6 +962,9 @@ cmd_check() {
       for i in $(targets_without_board); do
         check_fail "target $i has no board — west needs one to build it"
       done
+      for i in $(targets_with_unsafe_name); do
+        check_fail "target $i has an unusable firmware name — $OUTPUT_NAME_RULE"
+      done
       for ((i = 0; i < total; i++)); do
         if [[ -z "${TARGET_ARTIFACT_NAMES[i]}" ]]; then
           check_warn "target $i has no artifact-name — its filename falls back to the shield or board"
@@ -1091,6 +1137,7 @@ cmd_flash() {
     refuse_outside_config_repo "$BUILD_YAML"
   fi
   load_targets
+  refuse_unsafe_output_names flash
 
   if [[ ${#targets[@]} -eq 0 ]]; then
     if ! tool_installed fzf; then
