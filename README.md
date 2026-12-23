@@ -26,7 +26,8 @@ The installer clones zmk to `~/.local/share/zmk/` at its newest release tag and 
 into `~/.local/lib/`, which `zmk update` needs. With it, any other command run in a terminal prints
 one line on stderr, at most once a day, when a newer release exists. Re-running the installer moves
 the clone to the newest release, as `zmk update` does. `zmk update` refuses in a development clone, which sits on no
-release tag.
+release tag. It exits 4 when the remote gives no answer, since a later run can succeed, and 1 on any
+other failure. `zmk --help` lists every exit code.
 
 The installer replaces a directory at the install path that is not a git clone. Any west workspace
 inside it moves to `~/.cache/zmk/` first, since a workspace is several gigabytes. Where the cache

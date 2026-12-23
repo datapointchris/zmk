@@ -69,14 +69,17 @@ as the image's root on purpose, because only root can hand root-owned files back
 
 Every `git` call goes through `run_git`, which each of `bin/zmk` and `install.sh` defines for
 itself. The installer cannot source `bin/zmk` before it has cloned it. In `bin/zmk`,
-`main_checkout` and `get_version` call it. In `install.sh`, the two clones, the pull and the
-rev-parse call it. The bashselfupdate library is the sanctioned exception: it runs its own `git`
+`main_checkout`, `get_version` and `no_answer_from_remote` call it. In `install.sh`, the two clones,
+the pull and the rev-parse call it. The bashselfupdate library is the sanctioned exception: it runs its own `git`
 for `zmk update`, the release notice and the installer's move to the newest tag.
 
 The other tools zmk drives each run from one place: `keymap-align` in `cmd_align`, `keymap` in
 `cmd_draw`, `udisksctl` and `findmnt` in `mount_new_device`, and `python3` in
 `check_layer_drift`. `bin/zmk` resolves its own symlink with `readlink`, so only `check` starts
 `python3`.
+
+A program's exit code never becomes zmk's own, because 2 and 4 already mean something here. A bare
+call to a program that can fail ends in `|| exit_after_failed_program <program> "$?"`, which exits 1.
 
 ## `draw` renders, it does not parse
 
