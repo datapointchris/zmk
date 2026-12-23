@@ -59,7 +59,7 @@ unstyled.
 cd ~/keyboards                                                  # the directory holding your config repo
 git clone https://github.com/datapointchris/zmk-shared shared   # the module every build mounts, found as ../shared
 cd corne                                                        # your config repo, beside shared/
-zmk check                                                       # each missing file or tool, each drifted key; exit 1 on any
+zmk check                                                       # each missing file or tool, each drifted key; exit 1 on an error
 zmk build                                                       # first run fetches ZMK and Zephyr; one .uf2 per target lands here
 zmk flash                                                       # pick halves with fzf, then double-tap reset on each
 ```
