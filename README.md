@@ -115,8 +115,13 @@ zmk clean              # this repo's firmware and workspace; the next build fetc
 
 ZMK's own answer is to push and let GitHub Actions build. That is a push and a wait for every keymap
 change, and the firmware lands in a zip on GitHub. zmk runs the image that workflow runs,
-`zmkfirmware/zmk-build-arm:stable`, against the same `build.yaml`. Each `.uf2` lands beside
+`zmkfirmware/zmk-build-arm`, against the same `build.yaml`. Each `.uf2` lands beside
 `build.yaml`.
+
+The workflow floats on the image's `:stable` tag. zmk pins the version and digest that `:stable`
+named when `DOCKER_IMAGE` in `bin/zmk` was last bumped. So two local builds of one config use one
+toolchain. Until the next bump, local and CI builds can differ. Each bump is a one-line edit by
+hand.
 
 Targets build in parallel, one container each. A failed target prints the last twenty lines of its
 log and keeps the whole log in `/tmp`. When every target succeeds the logs are removed.

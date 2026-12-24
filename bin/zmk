@@ -188,7 +188,8 @@ resolve_settings() {
 }
 resolve_settings
 
-DOCKER_IMAGE="zmkfirmware/zmk-build-arm:stable"
+# What :stable named on 2026-12-23 (docker buildx imagetools inspect zmkfirmware/zmk-build-arm:stable).
+DOCKER_IMAGE="zmkfirmware/zmk-build-arm:4.1.0-0.16.9@sha256:edb1c953438c6f720ddb79c3762f3972013b7fbbaf4fff3592fc869983e7afc5"
 BUILD_YAML="build.yaml"
 CONFIG_DIR="config"
 DRAWER_CONFIG="keymap_drawer.config.yaml"
