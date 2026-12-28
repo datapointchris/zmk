@@ -162,6 +162,10 @@ REPO_CHECKOUT=$(main_checkout)
 ZMK_WORKSPACE_BASE="${XDG_CACHE_HOME:-$HOME/.cache}/zmk"
 ZMK_LEGACY_WORKSPACE_BASE="${XDG_DATA_HOME:-$HOME/.local/share}/zmk"
 
+# A failed build's logs are kept for the user to read, and nothing but this
+# tool writes them, so they are state.
+ZMK_LOG_BASE="${XDG_STATE_HOME:-$HOME/.local/state}/zmk/logs"
+
 # name|what it sets|default. The one list of zmk's own settings, each an
 # environment variable of that name. resolve_settings fills in the default of
 # each one left unset or empty, and help lists the rows. The default comes last
@@ -332,7 +336,7 @@ targets_without_board() {
   done
 }
 
-# An output name becomes part of the build directory, the log in /tmp and the
+# An output name becomes part of the build directory, the build log and the
 # firmware file in the repo root. A slash or a leading dot can point those
 # outside the directory they belong in, and cp and du read a leading dash as an
 # option. check reports these targets, and build and flash refuse them.
@@ -661,6 +665,13 @@ cmd_build() {
   local log_files=()
   local output_names=()
 
+  # One directory per run holds each target's log. mktemp fills only trailing
+  # X's on BSD, so the run directory carries them and each log is named
+  # for its target.
+  local run_log_dir
+  mkdir -p "$ZMK_LOG_BASE"
+  run_log_dir=$(mktemp -d "$ZMK_LOG_BASE/build-XXXXXX")
+
   local i
   for ((i = 0; i < total; i++)); do
     local board shield snippet cmake_args artifact_name output_name log_file
@@ -674,7 +685,7 @@ cmd_build() {
 
     print_info "Starting: $output_name (board=$board${shield:+ shield=$shield})"
 
-    log_file=$(mktemp "/tmp/zmk-build-${output_name}-XXXX.log")
+    log_file="$run_log_dir/$output_name.log"
     log_files+=("$log_file")
 
     build_target "$board" "$shield" "$output_name" "$snippet" "$cmake_args" "$pristine" >"$log_file" 2>&1 &
@@ -697,12 +708,10 @@ cmd_build() {
     fi
   done
 
-  # Logs are kept on failure; that is the only time anyone wants them.
-  for ((i = 0; i < ${#log_files[@]}; i++)); do
-    if [[ "$failed" -eq 0 ]]; then
-      rm -f "${log_files[$i]}"
-    fi
-  done
+  # Logs are kept on failure, because that is the only time anyone wants them.
+  if [[ "$failed" -eq 0 ]]; then
+    rm -rf "$run_log_dir"
+  fi
 
   echo ""
 
@@ -807,7 +816,7 @@ check_layer_drift() {
   fi
 
   local layers_json findings
-  layers_json=$(mktemp "/tmp/zmk-layers-XXXX.json")
+  layers_json=$(mktemp "${TMPDIR:-/tmp}/zmk-layers-XXXXXX")
   if ! get_drawn_layers_json "$yaml" >"$layers_json" 2>/dev/null; then
     rm -f "$layers_json"
     check_fail "$yaml has no readable .layers"

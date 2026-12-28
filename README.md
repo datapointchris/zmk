@@ -123,8 +123,10 @@ named when `DOCKER_IMAGE` in `bin/zmk` was last bumped. So two local builds of o
 toolchain. Until the next bump, local and CI builds can differ. Each bump is a one-line edit by
 hand.
 
-Targets build in parallel, one container each. A failed target prints the last twenty lines of its
-log and keeps the whole log in `/tmp`. When every target succeeds the logs are removed.
+Targets build in parallel, one container each. Each build writes one log per target into a
+directory of its own under `~/.local/state/zmk/logs/` (`$XDG_STATE_HOME/zmk/logs/` where that is
+set). A failed target prints the last twenty lines of its log, and the build keeps every log. When
+every target succeeds the directory is removed.
 
 Each config repo gets its own west workspace under `~/.cache/zmk/` (`$XDG_CACHE_HOME/zmk/` where
 that is set), named for the repo's directory. Config repos can pin different ZMK revisions in
@@ -210,8 +212,9 @@ no sudo. macOS mounts it under `/Volumes` on its own.
 - The config repo: each `.uf2` from `build`, `<stem>_keymap.svg` from `draw`, and the keymap itself,
   rewritten in place by `align`.
 - `~/.cache/zmk/<repo>/`: the west workspace, with each target's build directory inside it.
-- `/tmp/zmk-build-*.log`: one build log per target. When any target fails, every target's log is
-  kept. When all succeed, all are removed.
+- `~/.local/state/zmk/logs/build-*/<target>.log`: one build log per target. When any target fails,
+  every target's log is kept. When all succeed, the run's directory is removed.
+- `$TMPDIR` (else `/tmp`): a scratch copy of the drawing's layers during `check`, removed once read.
 - The bootloader volume, during `flash`.
 - `~/.local/share/zmk/`, `~/.local/bin/zmk` and `~/.local/lib/bashselfupdate/`: the install.
   `zmk update` moves the first to the newest release.
