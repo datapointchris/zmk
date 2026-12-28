@@ -839,17 +839,24 @@ keymap_layers = [
 ]
 layers = json.load(open(sys.argv[2]))
 
-# Fields are joined on the ASCII unit separator, which bash's read does not
-# collapse the way it collapses runs of a tab, so an empty field keeps its place.
-def row(*fields):
-    print("\x1f".join(str(field) for field in fields))
+# Each finding is one row of a level and the whole message, so this comparator
+# alone decides what a finding says. The level is error, info or success, and
+# bash maps each to its printer. The two fields are joined on the ASCII unit
+# separator, which bash's read does not collapse the way it collapses a tab.
+drift_found = False
 
-# The drawing's layer count leads every answer, for the line that reports a
-# drawing in agreement.
-row("layers", len(layers))
+def emit(level, message):
+    print(f"{level}\x1f{message}")
+
+def error(message):
+    global drift_found
+    drift_found = True
+    emit("error", message)
 
 if len(keymap_layers) != len(layers):
-    row("count", len(keymap_layers), len(layers), " ".join(name for name, _ in keymap_layers), " ".join(layers))
+    error(f"layer drift — keymap has {len(keymap_layers)}, drawing has {len(layers)}")
+    emit("info", "  keymap: " + " ".join(name for name, _ in keymap_layers))
+    emit("info", "  drawn:  " + " ".join(layers))
     raise SystemExit
 
 def km_class(token):
@@ -871,7 +878,7 @@ flat = lambda rows: [cell for row in rows for cell in row]
 for (_, km), (name, rows) in zip(keymap_layers, layers.items()):
     drawn = flat(rows)
     if len(km) != len(drawn):
-        row("size", name, len(km), len(drawn))
+        error(f"{name}: keymap has {len(km)} keys, drawing has {len(drawn)}")
         continue
     for position, (behavior, cell) in enumerate(zip(km, drawn)):
         shown = drawn_class(cell)
@@ -879,7 +886,7 @@ for (_, km), (name, rows) in zip(keymap_layers, layers.items()):
             continue
         declared = km_class(behavior)
         if declared != shown:
-            row("cell", name, position, "&" + behavior.split()[0], declared, shown)
+            error(f"{name} position {position}: keymap &{behavior.split()[0]} is {declared}, drawing shows {shown}")
 
 # Which key reaches which layer. Both sides of this are invisible to the class
 # comparison above: a hold label and a held marker are still "a key", so a layer
@@ -918,7 +925,7 @@ for (_, km), (name, rows) in zip(keymap_layers, layers.items()):
         cell = drawn[position]
         shown = cell.get("h") if isinstance(cell, dict) else (cell if isinstance(cell, str) else None)
         if shown != target:
-            row("hold", name, position, target, shown or "")
+            error(f"{name} position {position} opens {target}, drawing labels it {shown or '(nothing)'}")
         reached_from.setdefault(target, []).append(position)
 
 for layer, positions in reached_from.items():
@@ -926,7 +933,12 @@ for layer, positions in reached_from.items():
         continue
     marked = [i for i, c in enumerate(flat(layers[layer])) if isinstance(c, dict) and c.get("type") == "held"]
     if not set(marked) & set(positions):
-        row("marker", layer, ",".join(str(p) for p in sorted(set(positions))), ",".join(str(m) for m in marked))
+        reached = ",".join(str(p) for p in sorted(set(positions)))
+        held = ",".join(str(m) for m in marked) or "(none)"
+        error(f"{layer} is reached from position {reached}, but its drawing marks {held} held")
+
+if not drift_found:
+    emit("success", f"{len(layers)} layers, every key agrees with the keymap")
 PY
   ) || {
     rm -f "$layers_json"
@@ -935,25 +947,17 @@ PY
   }
   rm -f "$layers_json"
 
-  local kind layer position behavior declared shown drawn_count errors_before=$CHECK_ERRORS
-  while IFS=$'\x1f' read -r kind layer position behavior declared shown; do
-    case "$kind" in
-      layers) drawn_count=$layer ;;
-      count)
-        check_fail "layer drift — keymap has $layer, drawing has $position"
-        print_info "  keymap: $behavior"
-        print_info "  drawn:  $declared"
-        ;;
-      size) check_fail "$layer: keymap has $position keys, drawing has $behavior" ;;
-      cell) check_fail "$layer position $position: keymap $behavior is $declared, drawing shows $shown" ;;
-      hold) check_fail "$layer position $position opens $behavior, drawing labels it ${declared:-(nothing)}" ;;
-      marker) check_fail "$layer is reached from position $position, but its drawing marks ${behavior:-(none)} held" ;;
+  # The comparator writes every message, so this loop only routes each level to
+  # its printer.
+  local level message
+  while IFS=$'\x1f' read -r level message; do
+    case "$level" in
+      error) check_fail "$message" ;;
+      info) print_info "$message" ;;
+      success) print_success "$message" ;;
+      *) check_fail "the layer comparison printed an unknown level '$level': $message" ;;
     esac
   done <<<"$findings"
-
-  if [[ "$CHECK_ERRORS" -eq "$errors_before" ]]; then
-    print_success "$drawn_count layers, every key agrees with the keymap"
-  fi
 }
 
 cmd_check() {
