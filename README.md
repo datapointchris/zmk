@@ -187,7 +187,8 @@ text. Labels are not compared otherwise, since the drawing chooses its own.
 `check` also confirms every file in the table above, that `build.yaml` parses and has targets that
 each name a board, that the shared module is present, and that every tool `zmk --help` lists under
 Requirements is installed. A missing SVG and a target without `artifact-name` are warnings, which exit 0. Any error
-exits 1.
+exits 1. Without `yq` or `python3`, `check` skips the reads that need it and names the missing tool,
+rather than reporting the files it could not read.
 
 ## `flash` — whatever volume appears next, confirmed as a bootloader before the write
 

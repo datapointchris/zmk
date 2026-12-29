@@ -379,11 +379,15 @@ check_requirements() {
   # Every build step runs in a container, so a daemon that is down or refuses
   # this user would otherwise surface as Docker's own socket error, after the
   # workspace lines have already printed.
+  # docker info's own error says which of the two it is, so it prints under the
+  # refusal.
   require_tool docker build
 
-  if ! docker info >/dev/null 2>&1; then
-    print_error "Docker is not running, or not runnable without sudo" >&2
-    print_info "Start the Docker daemon, then rerun zmk build" >&2
+  local docker_error
+  if ! docker_error=$(docker info 2>&1 >/dev/null); then
+    print_error "docker info failed, so zmk cannot reach the Docker daemon:" >&2
+    printf '%s\n' "$docker_error" >&2
+    print_info "Start the Docker daemon, or give this user access to its socket, then rerun zmk build" >&2
     exit 1
   fi
 }
@@ -798,6 +802,22 @@ check_file() {
   fi
 }
 
+# A check that reads a file through programs zmk drives skips when one of them
+# is missing, and prints a line naming it. The Tools section counts the missing
+# program as the error, so the file is not blamed for a read that never ran.
+# Succeeds when it skipped.
+skip_without_tool() {
+  local what="$1" tool
+  shift
+  for tool in "$@"; do
+    if ! tool_installed "$tool"; then
+      print_info "$what: $tool is not installed (see Tools)"
+      return 0
+    fi
+  done
+  return 1
+}
+
 # The check that earns this verb. The drawer yaml is hand-written, so a change to
 # the keymap does not reach the drawing and nothing says so — the SVG renders
 # cleanly and wrong.
@@ -814,12 +834,15 @@ check_layer_drift() {
   if [[ ! -f "$keymap" || ! -f "$yaml" ]]; then
     return
   fi
+  if skip_without_tool "layers not compared" yq python3; then
+    return
+  fi
 
   local layers_json findings
   layers_json=$(mktemp "${TMPDIR:-/tmp}/zmk-layers-XXXXXX")
-  if ! get_drawn_layers_json "$yaml" >"$layers_json" 2>/dev/null; then
+  if ! get_drawn_layers_json "$yaml" >"$layers_json"; then
     rm -f "$layers_json"
-    check_fail "$yaml has no readable .layers"
+    check_fail "yq could not read $yaml"
     return
   fi
 
@@ -969,6 +992,41 @@ PY
   done <<<"$findings"
 }
 
+# A missing build.yaml is reported under Files and a missing yq under Tools, so
+# neither is reported here. A failed read could be a file that does not parse or
+# a yq that cannot read it, so yq's own error prints above the failure.
+check_build_targets() {
+  if [[ ! -f "$BUILD_YAML" ]]; then
+    return
+  fi
+  if skip_without_tool "targets not read" yq; then
+    return
+  fi
+  if ! load_targets; then
+    check_fail "yq could not read $BUILD_YAML"
+    return
+  fi
+
+  local total i
+  total=${#TARGET_BOARDS[@]}
+  if [[ "$total" -eq 0 ]]; then
+    check_fail "no targets in $BUILD_YAML"
+    return
+  fi
+  print_success "$total target(s)"
+  for i in $(targets_without_board); do
+    check_fail "target $i has no board — west needs one to build it"
+  done
+  for i in $(targets_with_unsafe_name); do
+    check_fail "target $i has an unusable firmware name — $OUTPUT_NAME_RULE"
+  done
+  for ((i = 0; i < total; i++)); do
+    if [[ -z "${TARGET_ARTIFACT_NAMES[i]}" ]]; then
+      check_warn "target $i has no artifact-name — its filename falls back to the shield or board"
+    fi
+  done
+}
+
 cmd_check() {
   print_header "ZMK Check" "blue"
 
@@ -997,28 +1055,7 @@ cmd_check() {
 
   echo ""
   print_section "build.yaml"
-  local total i
-  if load_targets 2>/dev/null; then
-    total=${#TARGET_BOARDS[@]}
-    if [[ "$total" -eq 0 ]]; then
-      check_fail "no targets in $BUILD_YAML"
-    else
-      print_success "$total target(s)"
-      for i in $(targets_without_board); do
-        check_fail "target $i has no board — west needs one to build it"
-      done
-      for i in $(targets_with_unsafe_name); do
-        check_fail "target $i has an unusable firmware name — $OUTPUT_NAME_RULE"
-      done
-      for ((i = 0; i < total; i++)); do
-        if [[ -z "${TARGET_ARTIFACT_NAMES[i]}" ]]; then
-          check_warn "target $i has no artifact-name — its filename falls back to the shield or board"
-        fi
-      done
-    fi
-  else
-    check_fail "$BUILD_YAML does not parse"
-  fi
+  check_build_targets
 
   echo ""
   print_section "Shared module"
